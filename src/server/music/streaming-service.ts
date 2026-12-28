@@ -10,12 +10,18 @@ export type ReleaseDetails = Release &
     code: string | null;
     /** Deezer ID of the album a song is on. `null` for albums. */
     albumId: string | null;
+    /** Every credited artist, the main one first. */
+    artists: string[];
+    /** Titles of an album's songs. Empty for songs and in search results. */
+    songs: string[];
   };
 
 /** A release to find on another service. */
 export type WantedRelease = ReleaseDetails & {
   /** UPC of the album, or of the album a song is on. `null` when unknown. */
   albumCode: string | null;
+  /** Title of the album, or of the album a song is on. `null` when unknown. */
+  albumTitle: string | null;
 };
 
 /** What a service knows about one of its links. */

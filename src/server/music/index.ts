@@ -11,10 +11,12 @@ export { type FoundPage, type MusicService } from './service';
 
 /** Environment variables of the music service. All are optional. */
 export type MusicEnv = {
-  /** Client ID of a Spotify app. */
-  SPOTIFY_CLIENT_ID?: string;
-  /** Client secret of a Spotify app. */
-  SPOTIFY_CLIENT_SECRET?: string;
+  /** Team ID of an Apple developer account. */
+  APPLE_MUSIC_TEAM_ID?: string;
+  /** ID of a MusicKit key. */
+  APPLE_MUSIC_KEY_ID?: string;
+  /** Contents of the MusicKit key's `.p8` file. */
+  APPLE_MUSIC_PRIVATE_KEY?: string;
   /** YouTube Data API key. */
   YOUTUBE_API_KEY?: string;
   /** Two-letter country of the Apple Music store to search. Default: `us`. */
@@ -26,7 +28,7 @@ const read = (value: string | undefined) =>
   value === undefined || value.trim() === '' ? undefined : value.trim();
 
 /**
- * Creates the music service with the real services. Without keys, Spotify and
+ * Creates the music service with the real services. Without its key,
  * YouTube links open a search.
  *
  * @param env - Environment variables.
@@ -36,17 +38,19 @@ export function createMusicFromEnv(
   env: MusicEnv,
   store: PageStore,
 ): MusicService {
-  const clientId = read(env.SPOTIFY_CLIENT_ID);
-  const clientSecret = read(env.SPOTIFY_CLIENT_SECRET);
-  const credentials =
-    clientId === undefined || clientSecret === undefined
+  const teamId = read(env.APPLE_MUSIC_TEAM_ID);
+  const keyId = read(env.APPLE_MUSIC_KEY_ID);
+  const privateKey = read(env.APPLE_MUSIC_PRIVATE_KEY);
+  const key =
+    teamId === undefined || keyId === undefined || privateKey === undefined
       ? undefined
-      : { clientId, clientSecret };
+      : { teamId, keyId, privateKey };
   return createMusicService({
     catalog: createDeezer(),
     services: {
-      spotify: createSpotify(credentials),
+      spotify: createSpotify(),
       apple: createAppleMusic({
+        key,
         country: read(env.APPLE_MUSIC_COUNTRY)?.toLowerCase() ?? 'us',
       }),
       youtube: createYouTube(read(env.YOUTUBE_API_KEY)),

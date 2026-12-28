@@ -26,7 +26,8 @@ export async function request(
     throw new UpstreamError(`${host} did not answer`, { cause: error });
   }
   if (response.status >= 400) {
-    throw new UpstreamError(`${host} answered ${response.status}`);
+    const { status } = response;
+    throw new UpstreamError(`${host} answered ${status}`, { status });
   }
   return response;
 }

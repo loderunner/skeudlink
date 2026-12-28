@@ -56,10 +56,13 @@ Deezer is the catalog: its API needs no key, and gives every release its ID.
   then finds them on Deezer. For a page, it does the reverse on each service.
 - `matching.ts` decides whether two results are the same release. Every service
   goes through it, unless it found an ISRC or a UPC.
-- Each service is a `StreamingService`. Only `find` needs keys, and only for
-  Spotify and YouTube.
-- Without a key, Spotify's links are read from the page of its embedded player.
-  It isn't a documented API and may change.
+- Each service is a `StreamingService`. Only YouTube's `find` needs a key.
+- Spotify's API needs a paid Premium account, so don't use it. `find` asks
+  ListenBrainz for song IDs, by title, then checks them on Spotify's embedded
+  player. It reaches an album through its songs: a song's page names its album.
+  None of these are documented APIs, and they may change.
+- `apple.ts` uses the Apple Music API with a key, and the iTunes Search API
+  without one. Apple often refuses the latter to servers that share an address.
 - Apple Music links are on `geo.music.apple.com`, which sends visitors to their
   own country's store. Pages are cached, so the server can't choose for them.
 - Odesli (song.link) retired its public API in July 2026. Don't use it.

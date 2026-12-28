@@ -19,7 +19,25 @@ export class NotFoundError extends Error {
   override name = 'NotFoundError';
 }
 
+/** Options of `UpstreamError`. */
+export type UpstreamErrorOptions = ErrorOptions & {
+  /** The HTTP status the service answered. */
+  status?: number;
+};
+
 /** A music service failed, took too long or answered something unexpected. */
 export class UpstreamError extends Error {
   override name = 'UpstreamError';
+
+  /** The HTTP status it answered, when that is what went wrong. */
+  readonly status: number | undefined;
+
+  /**
+   * @param message - What went wrong.
+   * @param options - The cause, and the HTTP status if there is one.
+   */
+  constructor(message: string, options?: UpstreamErrorOptions) {
+    super(message, options);
+    this.status = options?.status;
+  }
 }

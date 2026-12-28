@@ -18,8 +18,11 @@ const LABELS = {
 
 /** Props of `ShareButton`. */
 export type ShareButtonProps = {
-  /** Shares the page. */
-  onShare: () => Promise<ShareOutcome>;
+  /**
+   * Shares the page. `null` when another page takes over: this button then stays
+   * disabled until it is gone.
+   */
+  onShare: () => Promise<ShareOutcome | null>;
   /** How sharing ended just before the button appeared, if it did. */
   initialOutcome?: ShareOutcome;
 };
@@ -39,8 +42,11 @@ export function ShareButton({ onShare, initialOutcome }: ShareButtonProps) {
 
   const start = async () => {
     setSharing(true);
-    setOutcome(await onShare());
-    setSharing(false);
+    const result = await onShare();
+    if (result !== null) {
+      setOutcome(result);
+      setSharing(false);
+    }
   };
 
   let ShareIcon: Icon = outcome === 'copied' ? CheckIcon : ExportIcon;

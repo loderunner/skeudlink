@@ -29,6 +29,7 @@ const trackSchema = z.object({
   duration: z.number(),
   isrc: z.string().optional(),
   artist: artistSchema,
+  contributors: z.array(artistSchema).optional(),
   album: z.object({ id: z.number(), ...coverShape }),
 });
 
@@ -37,6 +38,9 @@ const albumSchema = z.object({
   title: z.string(),
   upc: z.string().optional(),
   artist: artistSchema,
+  tracks: z
+    .object({ data: z.array(z.object({ title: z.string() })) })
+    .optional(),
   ...coverShape,
 });
 
@@ -58,6 +62,8 @@ const fromTrack = (
   duration: track.duration,
   code: track.isrc ?? null,
   albumId: String(track.album.id),
+  artists: track.contributors?.map(({ name }) => name) ?? [track.artist.name],
+  songs: [],
 });
 
 const fromAlbum = (
@@ -72,6 +78,8 @@ const fromAlbum = (
   duration: null,
   code: album.upc ?? null,
   albumId: null,
+  artists: [album.artist.name],
+  songs: album.tracks?.data.map(({ title }) => title) ?? [],
 });
 
 const query = async <T>(path: string, schema: z.ZodType<T>): Promise<T> => {

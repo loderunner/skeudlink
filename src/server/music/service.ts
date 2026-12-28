@@ -198,12 +198,18 @@ export function createMusicService({
             duration: null,
             code: null,
             albumId: null,
+            artists: [shared.artist],
+            songs: [],
           });
     const album =
       details.albumId === null
         ? details
         : await orUndefined(catalog.get('album', details.albumId));
-    const wanted = { ...details, albumCode: album?.code ?? null };
+    const wanted = {
+      ...details,
+      albumCode: album?.code ?? null,
+      albumTitle: album?.title ?? null,
+    };
 
     const toLink = async (service: Service): Promise<ServiceLink> => {
       const kept = shared?.links.find((link) => link.service === service);

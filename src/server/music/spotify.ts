@@ -3,39 +3,14 @@ import { z } from 'zod';
 import { NotFoundError, UpstreamError } from '@/server/errors';
 import { type ReleaseKind } from '@/shared/api';
 
-import { request, requestJSON } from './http';
-import { type Clue, findMatch, searchText } from './matching';
+import { request } from './http';
+import { findSpotifyIds, type SongQuery } from './listenbrainz';
+import { type Clue, findMatch, mainTitle } from './matching';
 import {
-  type ReleaseDetails,
+  type Description,
   type WantedRelease,
   type StreamingService,
 } from './streaming-service';
-
-/** Keys of a Spotify app. */
-export type SpotifyCredentials = {
-  /** Client ID. */
-  clientId: string;
-  /** Client secret. */
-  clientSecret: string;
-};
-
-const tokenSchema = z.object({
-  access_token: z.string(),
-  expires_in: z.number(),
-});
-
-const itemSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  duration_ms: z.number().optional(),
-  artists: z.array(z.object({ name: z.string() })),
-});
-
-const pageSchema = z.object({ items: z.array(itemSchema.nullable()) });
-const searchSchema = z.object({
-  tracks: pageSchema.optional(),
-  albums: pageSchema.optional(),
-});
 
 const missingSchema = z.object({
   props: z.object({ pageProps: z.object({ status: z.literal(404) }) }),
@@ -59,119 +34,105 @@ const embedSchema = z.object({
   }),
 });
 
+const MAX_CANDIDATES = 4;
+const MAX_ALBUM_SONGS = 3;
 const TYPES = { song: 'track', album: 'album' } as const;
 
 const pageURL = (kind: ReleaseKind, id: string) =>
   `https://open.spotify.com/${TYPES[kind]}/${id}`;
 
-const createTokenSource = ({ clientId, clientSecret }: SpotifyCredentials) => {
-  let current = { value: '', expiry: 0 };
-  return async () => {
-    if (Date.now() >= current.expiry) {
-      const token = await requestJSON(
-        'https://accounts.spotify.com/api/token',
-        tokenSchema,
-        {
-          method: 'POST',
-          headers: {
-            authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
-          },
-          body: new URLSearchParams({ grant_type: 'client_credentials' }),
-        },
-      );
-      current = {
-        value: token.access_token,
-        expiry: Date.now() + (token.expires_in - 60) * 1000,
-      };
-    }
-    return current.value;
-  };
-};
-
-const createFinder = (credentials: SpotifyCredentials) => {
-  const getToken = createTokenSource(credentials);
-
-  const search = async (kind: ReleaseDetails['kind'], text: string) => {
-    const params = new URLSearchParams({
-      q: text,
-      type: TYPES[kind],
-      limit: '10',
+const describe = async (
+  kind: ReleaseKind,
+  id: string,
+): Promise<Description> => {
+  const response = await request(
+    `https://open.spotify.com/embed/${TYPES[kind]}/${id}`,
+  );
+  const html = await response.text();
+  const data =
+    /<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s.exec(html)?.at(1) ??
+    'null';
+  const json: unknown = JSON.parse(data);
+  if (missingSchema.safeParse(json).success) {
+    throw new NotFoundError(`No ${kind} ${id} on Spotify`);
+  }
+  const embed = embedSchema.safeParse(json);
+  if (!embed.success) {
+    throw new UpstreamError('Unexpected Spotify player', {
+      cause: embed.error,
     });
-    const { tracks, albums } = await requestJSON(
-      `https://api.spotify.com/v1/search?${params.toString()}`,
-      searchSchema,
-      { headers: { authorization: `Bearer ${await getToken()}` } },
-    );
-    return (tracks ?? albums)?.items.filter((item) => item !== null) ?? [];
+  }
+  const { entity } = embed.data.props.pageProps.state.data;
+  const artists = entity.artists?.map(({ name }) => name).join(', ');
+  const clue: Clue = {
+    title: entity.name,
+    artist: artists ?? entity.subtitle ?? '',
+    duration:
+      kind === 'album' || entity.duration === undefined
+        ? null
+        : entity.duration / 1000,
   };
-
-  return async (release: WantedRelease) => {
-    const { kind, code } = release;
-    if (code !== null) {
-      const filter = kind === 'song' ? 'isrc' : 'upc';
-      const found = await search(kind, `${filter}:${code}`);
-      if (found.length > 0) {
-        return pageURL(kind, found[0].id);
-      }
-    }
-    const candidates = (await search(kind, searchText(release))).map(
-      ({ id, name, duration_ms: duration, artists }) => ({
-        id,
-        title: name,
-        artist: artists.map((artist) => artist.name).join(', '),
-        duration: duration === undefined ? null : duration / 1000,
-      }),
-    );
-    const match = findMatch(candidates, release);
-    return match === undefined ? undefined : pageURL(kind, match.id);
-  };
+  return { clues: [clue], url: pageURL(kind, id) };
 };
 
-/**
- * Creates the Spotify client. Reading a link needs no key: it comes from the
- * page of the embedded player.
- *
- * @param credentials - Keys to find releases. Without them, `find` finds
- *   nothing.
- */
-export function createSpotify(
-  credentials: SpotifyCredentials | undefined,
-): StreamingService {
+// The page of a song names its album.
+const findAlbumId = async (songId: string) => {
+  const response = await request(pageURL('song', songId));
+  const html = await response.text();
+  return /<meta name="music:album" content="[^"]*\/album\/(\w+)"/
+    .exec(html)
+    ?.at(1);
+};
+
+const songQueries = (release: WantedRelease): SongQuery[] => {
+  const { title, artist, artists, albumTitle } = release;
+  const everyone = artists.join(', ');
+  const main = mainTitle(title);
+  return [
+    { artist, album: albumTitle ?? '', title },
+    { artist, album: '', title },
+    { artist, album: '', title: main },
+    { artist: everyone, album: '', title },
+    { artist: everyone, album: '', title: main },
+  ];
+};
+
+const albumQueries = ({ title, artist, songs }: WantedRelease): SongQuery[] =>
+  songs.slice(0, MAX_ALBUM_SONGS).flatMap((song) => [
+    { artist, album: title, title: mainTitle(song) },
+    { artist, album: mainTitle(title), title: mainTitle(song) },
+  ]);
+
+// ListenBrainz only compares titles, so Spotify's own pages have the last word.
+const find = async (release: WantedRelease) => {
+  const { kind } = release;
+  const queries =
+    kind === 'song' ? songQueries(release) : albumQueries(release);
+  if (queries.length === 0) {
+    return undefined;
+  }
+  const found = await findSpotifyIds(queries);
+  const songIds =
+    kind === 'song' ? found.flat() : found.flatMap((ids) => ids.slice(0, 1));
+  const seen = new Set<string>();
+  for (const songId of [...new Set(songIds)].slice(0, MAX_CANDIDATES)) {
+    const id = kind === 'song' ? songId : await findAlbumId(songId);
+    if (id !== undefined && !seen.has(id)) {
+      seen.add(id);
+      const { clues, url } = await describe(kind, id);
+      if (findMatch(clues, release) !== undefined) {
+        return url;
+      }
+    }
+  }
+  return undefined;
+};
+
+/** Creates the Spotify client. It needs no key, unlike Spotify's API. */
+export function createSpotify(): StreamingService {
   return {
-    describe: async ({ kind, id }) => {
-      const response = await request(
-        `https://open.spotify.com/embed/${TYPES[kind]}/${id}`,
-      );
-      const html = await response.text();
-      const data =
-        /<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s.exec(html)?.at(1) ??
-        'null';
-      const json: unknown = JSON.parse(data);
-      if (missingSchema.safeParse(json).success) {
-        throw new NotFoundError(`No ${kind} ${id} on Spotify`);
-      }
-      const embed = embedSchema.safeParse(json);
-      if (!embed.success) {
-        throw new UpstreamError('Unexpected Spotify player', {
-          cause: embed.error,
-        });
-      }
-      const { entity } = embed.data.props.pageProps.state.data;
-      const artists = entity.artists?.map(({ name }) => name).join(', ');
-      const clue: Clue = {
-        title: entity.name,
-        artist: artists ?? entity.subtitle ?? '',
-        duration:
-          kind === 'album' || entity.duration === undefined
-            ? null
-            : entity.duration / 1000,
-      };
-      return { clues: [clue], url: pageURL(kind, id) };
-    },
-    find:
-      credentials === undefined
-        ? async () => undefined
-        : createFinder(credentials),
+    describe: async ({ kind, id }) => describe(kind, id),
+    find,
     searchURL: (text) =>
       `https://open.spotify.com/search/${encodeURIComponent(text)}`,
   };

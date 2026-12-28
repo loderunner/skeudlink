@@ -25,11 +25,16 @@ const simplify = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
-const mainTitle = (title: string) => {
+/**
+ * Removes mentions such as "Remastered 2011" or "feat. Someone" from a title.
+ *
+ * @param title - Title of a song or an album.
+ */
+export function mainTitle(title: string): string {
   const main = title.replace(QUALIFIER, ' ').replace(/\s+/g, ' ').trim();
   // Some titles are all in brackets.
   return simplify(main) === '' ? title : main;
-};
+}
 
 const versions = (title: string) => {
   const qualifiers = (title.match(QUALIFIER) ?? []).map(simplify).join(' ');

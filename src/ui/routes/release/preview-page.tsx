@@ -23,7 +23,7 @@ function Preview({ release, source }: PreviewState) {
   const page = data === undefined ? undefined : withSource(data, source);
 
   // Sharing is what creates the page. Its address then replaces the preview's.
-  const createAndShare = async (): Promise<ShareOutcome> => {
+  const createAndShare = async (): Promise<ShareOutcome | null> => {
     try {
       const created = await sharePage({
         kind,
@@ -35,7 +35,7 @@ function Preview({ release, source }: PreviewState) {
       const outcome = await share(`${window.location.origin}/${shareId}`);
       const state: SharedState = { outcome };
       await navigate(`/${shareId}`, { replace: true, state });
-      return outcome;
+      return null;
     } catch {
       return 'failed';
     }
