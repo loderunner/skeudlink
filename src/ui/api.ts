@@ -5,9 +5,9 @@ import {
   type SearchResult,
   searchResultSchema,
 } from '@/shared/api';
-import { createSkeudClient } from '@/shared/client';
+import { createSkeudlinkClient } from '@/shared/client';
 
-const client = createSkeudClient('');
+const client = createSkeudlinkClient('');
 
 /** The API answered with an error status. */
 export class ApiError extends Error {

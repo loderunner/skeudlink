@@ -1,4 +1,4 @@
-# Skeud
+# Skeud.link
 
 [skeud.link](https://skeud.link): one link for a song or an album, on every
 music service. Type a title or paste a link from Spotify, Apple Music, YouTube

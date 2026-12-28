@@ -1,4 +1,4 @@
-# Skeud
+# Skeud.link
 
 "Linktree for music links", to share music between friends. `/` finds a song or
 an album; `/song/:id` and `/album/:id` link to it on every service. The

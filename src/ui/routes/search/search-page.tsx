@@ -49,7 +49,7 @@ export function SearchPage() {
   const match = data?.match ?? null;
 
   useEffect(() => {
-    document.title = 'Skeud';
+    document.title = 'Skeud.link';
   }, []);
 
   if (match !== null) {

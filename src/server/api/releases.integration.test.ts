@@ -282,7 +282,7 @@ describe('the site', () => {
 
   describe('pages', () => {
     const html =
-      '<head><!-- preview -->\n<title>Skeud</title>\n<!-- /preview --></head>';
+      '<head><!-- preview -->\n<title>Skeud.link</title>\n<!-- /preview --></head>';
 
     const open = async (path: string) =>
       createPages({
@@ -295,7 +295,7 @@ describe('the site', () => {
       const body = await (await open('/song/1')).text();
       expect(body).toContain('<title>Hung Up &lt;3 · Madonna</title>');
       expect(body).toContain('og:image" content="https://covers/xl"');
-      expect(body).not.toContain('Skeud');
+      expect(body).not.toContain('Skeud.link');
     });
 
     it('still opens when Deezer fails, and is not cached', async () => {

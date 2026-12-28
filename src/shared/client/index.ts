@@ -7,6 +7,6 @@ import type { ApiV1 } from '@/server/api';
  *
  * @param baseUrl - Origin of the API, or `''` for same-origin requests.
  */
-export function createSkeudClient(baseUrl: string) {
+export function createSkeudlinkClient(baseUrl: string) {
   return hc<ApiV1>(baseUrl).api.v1;
 }
