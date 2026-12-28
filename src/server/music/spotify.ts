@@ -40,7 +40,8 @@ const embedSchema = z.object({
 
 const MAX_CANDIDATES = 4;
 const MAX_CHOICES = 8;
-const MAX_ALBUM_SONGS = 3;
+const MAX_ALBUM_CANDIDATES = 8;
+const MAX_ALBUM_SONGS = 5;
 const TYPES = { song: 'track', album: 'album' } as const;
 
 const pageURL = (kind: ReleaseKind, id: string) =>
@@ -105,32 +106,53 @@ const songQueries = (release: WantedRelease): SongQuery[] => {
   ];
 };
 
-const albumQueries = ({ title, artist, songs }: WantedRelease): SongQuery[] =>
-  songs.slice(0, MAX_ALBUM_SONGS).flatMap((song) => [
-    { artist, album: title, title: mainTitle(song) },
-    { artist, album: mainTitle(title), title: mainTitle(song) },
-  ]);
+// Full titles come first: without "(Live)", they lead to other albums.
+const albumQueries = (release: WantedRelease): SongQuery[] => {
+  const { title: album, artist, artists } = release;
+  const songs = release.songs.slice(0, MAX_ALBUM_SONGS);
+  const query = (by: string, titles: string[]) =>
+    titles.map((title) => ({ artist: by, album, title }));
+  const everyone = artists.join(', ');
+  return [
+    ...query(artist, songs),
+    ...query(everyone, songs),
+    ...query(artist, songs.map(mainTitle)),
+    ...query(everyone, songs.map(mainTitle)),
+  ];
+};
+
+const unique = <T>(items: T[]) => [...new Set(items)];
+
+const findAlbumIds = async (release: WantedRelease) => {
+  const found = await findSpotifyIds(albumQueries(release));
+  // The best answer for each song, then the second best, and so on.
+  const depth = Math.max(0, ...found.map((ids) => ids.length));
+  const ranked = Array.from({ length: depth }, (_, rank) =>
+    found.flatMap((ids) => ids.slice(rank, rank + 1)),
+  );
+  const songIds = unique(ranked.flat()).slice(0, MAX_ALBUM_CANDIDATES);
+  const albumIds = await Promise.all(songIds.map(findAlbumId));
+  return unique(albumIds.filter((id) => id !== undefined));
+};
+
+const findSongIds = async (release: WantedRelease) => {
+  const found = await findSpotifyIds(songQueries(release));
+  return unique(found.flat()).slice(0, MAX_CANDIDATES);
+};
 
 // ListenBrainz only compares titles, so Spotify's own pages have the last word.
 const findURL = async (release: WantedRelease) => {
   const { kind } = release;
-  const queries =
-    kind === 'song' ? songQueries(release) : albumQueries(release);
-  if (queries.length === 0) {
+  if (kind === 'album' && release.songs.length === 0) {
     return undefined;
   }
-  const found = await findSpotifyIds(queries);
-  const songIds =
-    kind === 'song' ? found.flat() : found.flatMap((ids) => ids.slice(0, 1));
-  const seen = new Set<string>();
-  for (const songId of [...new Set(songIds)].slice(0, MAX_CANDIDATES)) {
-    const id = kind === 'song' ? songId : await findAlbumId(songId);
-    if (id !== undefined && !seen.has(id)) {
-      seen.add(id);
-      const { clues } = await describe(kind, id);
-      if (findMatch(clues, release) !== undefined) {
-        return pageURL(kind, id);
-      }
+  const ids = await (kind === 'song'
+    ? findSongIds(release)
+    : findAlbumIds(release));
+  for (const id of ids) {
+    const { clues } = await describe(kind, id);
+    if (findMatch(clues, release) !== undefined) {
+      return pageURL(kind, id);
     }
   }
   return undefined;

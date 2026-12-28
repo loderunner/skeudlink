@@ -48,6 +48,12 @@ describe('findMatch', () => {
     expect(findMatch([clue('Umbrella', '')], wanted)).toBeUndefined();
   });
 
+  it('accepts guests after "feat." or after a comma', () => {
+    const candidate = clue('Fragile', 'Tech N9ne, Kendrick Lamar, ¡MAYDAY!');
+    const wanted = clue('Fragile', 'Tech N9ne feat. Kendrick Lamar, ¡Mayday!');
+    expect(findMatch([candidate], wanted)).toBe(candidate);
+  });
+
   it('prefers the same title and length over the first result', () => {
     const best = clue('Hung Up', 'Madonna', 337);
     const candidates = [

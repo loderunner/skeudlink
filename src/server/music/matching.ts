@@ -42,8 +42,12 @@ const versions = (title: string) => {
 };
 
 const sameArtist = (a: string, b: string) => {
+  // Some services list guests after "feat.", others after a comma.
   const [first, second] = [a, b].map((name) =>
-    simplify(name).replace(/^the /, ''),
+    simplify(name.replace(/\b(feat|ft|featuring)\b\.?/gi, ' ')).replace(
+      /^the /,
+      '',
+    ),
   );
   if (first === '' || second === '') {
     return false;

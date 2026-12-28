@@ -43,6 +43,7 @@ const albumSchema = z.object({
   title: z.string(),
   upc: z.string().optional(),
   artist: artistSchema,
+  contributors: z.array(artistSchema).optional(),
   tracks: z
     .object({ data: z.array(z.object({ title: z.string() })) })
     .optional(),
@@ -83,7 +84,7 @@ const fromAlbum = (
   duration: null,
   code: album.upc ?? null,
   albumId: null,
-  artists: [album.artist.name],
+  artists: album.contributors?.map(({ name }) => name) ?? [album.artist.name],
   songs: album.tracks?.data.map(({ title }) => title) ?? [],
 });
 

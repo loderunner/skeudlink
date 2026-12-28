@@ -365,6 +365,24 @@ describe('the site', () => {
       expect(spotify[1]).toBe('https://open.spotify.com/album/xyz');
     });
 
+    it('looks up the songs of an album by full title and every artist', async () => {
+      const single = {
+        ...album,
+        contributors: [{ name: 'Madonna' }, { name: 'Stuart Price' }],
+        tracks: { data: [{ title: "Hung Up (We're Waiting)" }] },
+      };
+      serve({ 'api.deezer.com/album/2': single });
+      await get('/albums/2');
+      const requests = mockFetch.mock.calls
+        .map(([input, init]) => new Request(input, init))
+        .filter(({ url }) => url.includes(listenBrainz));
+      expect(await requests.at(0)?.json()).toContainEqual({
+        artist_name: 'Madonna, Stuart Price',
+        release_name: 'Confessions on a Dance Floor',
+        track_name: "Hung Up (We're Waiting)",
+      });
+    });
+
     describe('with an Apple Music key', () => {
       const { privateKey, publicKey } = generateKeyPairSync('ec', {
         namedCurve: 'P-256',
