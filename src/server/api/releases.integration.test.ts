@@ -300,9 +300,9 @@ describe('the site', () => {
       expect(await links(await get('/songs/1', env))).toEqual([
         ['spotify', 'https://open.spotify.com/track/abc'],
         ['apple', 'https://geo.music.apple.com/us/album/x/1?i=2'],
+        ['soundcloud', null],
         ['youtube', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'],
         ['deezer', 'https://www.deezer.com/track/1'],
-        ['soundcloud', null],
         ['bandcamp', null],
       ]);
     });

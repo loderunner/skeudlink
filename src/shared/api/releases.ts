@@ -13,9 +13,9 @@ export type ReleaseKind = (typeof RELEASE_KINDS)[number];
 export const SERVICES = [
   'spotify',
   'apple',
+  'soundcloud',
   'youtube',
   'deezer',
-  'soundcloud',
   'bandcamp',
 ] as const;
 
