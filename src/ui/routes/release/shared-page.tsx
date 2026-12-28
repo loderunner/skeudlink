@@ -6,6 +6,7 @@ import { type ReleasePage } from '@/shared/api';
 import { fetchPage } from '@/ui/api';
 
 import { ReleaseView } from './release-view';
+import { ServiceLinks } from './service-links';
 import { share, type ShareOutcome, shareOutcomeSchema } from './share';
 import { ShareButton } from './share-button';
 
@@ -39,14 +40,18 @@ export function SharedPage() {
   return (
     <ReleaseView
       release={data}
-      page={data}
+      hue={data?.hue}
+      loading={data === undefined}
       error={isValidating ? undefined : error}
       onRetry={() => void mutate()}
+      action={
+        <ShareButton
+          onShare={async () => share(`${origin}${pathname}`)}
+          initialOutcome={sharedStateSchema.safeParse(state).data?.outcome}
+        />
+      }
     >
-      <ShareButton
-        onShare={async () => share(`${origin}${pathname}`)}
-        initialOutcome={sharedStateSchema.safeParse(state).data?.outcome}
-      />
+      <ServiceLinks links={data?.links} />
     </ReleaseView>
   );
 }

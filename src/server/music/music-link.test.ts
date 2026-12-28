@@ -42,8 +42,26 @@ describe('parseMusicLink', () => {
       'album',
       'OLAK5uy_a',
     ],
+    [
+      'https://m.soundcloud.com/forss/flickermood?si=1',
+      'soundcloud',
+      'song',
+      'forss/flickermood',
+    ],
+    [
+      'https://soundcloud.com/forss/sets/soulhack',
+      'soundcloud',
+      'album',
+      'forss/sets/soulhack',
+    ],
+    [
+      'https://kinggizzard.bandcamp.com/track/rattlesnake',
+      'bandcamp',
+      'song',
+      'kinggizzard.bandcamp.com/track/rattlesnake',
+    ],
   ])('reads %s', (text, service, kind, id) => {
-    expect(parse(text)).toEqual({ service, kind, id });
+    expect(parse(text)).toMatchObject({ service, kind, id });
   });
 
   it.each([
@@ -66,13 +84,39 @@ describe('parseMusicLink', () => {
       'us',
     ],
   ])('reads %s', (text, kind, id, country) => {
-    expect(parse(text)).toEqual({ service: 'apple', kind, id, country });
+    expect(parse(text)).toMatchObject({ service: 'apple', kind, id, country });
+  });
+
+  it.each([
+    [
+      'https://youtu.be/dQw4w9WgXcQ?si=me',
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    ],
+    [
+      'https://music.apple.com/fr/album/x/1?i=2&uo=4',
+      'https://geo.music.apple.com/fr/album/x/1?i=2',
+    ],
+    [
+      'https://open.spotify.com/intl-fr/track/4uLU6h?si=me',
+      'https://open.spotify.com/track/4uLU6h',
+    ],
+    [
+      'http://kinggizzard.bandcamp.com/album/x?from=me',
+      'https://kinggizzard.bandcamp.com/album/x',
+    ],
+  ])('cleans %s', (text, url) => {
+    expect(parse(text)?.url).toBe(url);
   });
 
   it.each([
     'https://open.spotify.com/artist/4gzpq5',
     'https://example.com/track/123',
     'https://www.youtube.com/@madonna',
+    'https://soundcloud.com/forss',
+    'https://soundcloud.com/forss/likes',
+    'https://kinggizzard.bandcamp.com/music',
+    'https://bandcamp.com.example.com/track/x',
+    'https://a.b.bandcamp.com/track/x',
   ])('ignores %s', (text) => {
     expect(parse(text)).toBeUndefined();
   });

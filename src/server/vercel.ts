@@ -22,7 +22,9 @@ const api = createApiV1({
   music,
   onUnexpectedError,
 });
-const pages = createPages({ music, html, onUnexpectedError });
+const domain = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const origin = domain === undefined ? undefined : `https://${domain}`;
+const pages = createPages({ music, html, origin, onUnexpectedError });
 
 const route = (request: Request) =>
   new URL(request.url).pathname.startsWith('/api/')

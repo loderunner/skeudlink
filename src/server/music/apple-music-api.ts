@@ -30,6 +30,7 @@ const listSchema = z.object({
         artistName: z.string(),
         durationInMillis: z.number().optional(),
         url: z.string(),
+        artwork: z.object({ url: z.string() }).optional(),
       }),
     }),
   ),
@@ -51,6 +52,9 @@ const toReleases = ({ data }: z.infer<typeof listSchema>): AppleRelease[] =>
         ? null
         : attributes.durationInMillis / 1000,
     url: attributes.url,
+    cover:
+      attributes.artwork?.url.replace('{w}', '600').replace('{h}', '600') ??
+      null,
   }));
 
 const encode = (value: unknown) =>

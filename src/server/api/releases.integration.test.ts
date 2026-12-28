@@ -11,7 +11,7 @@ import { createFileStore } from '@/server/shared-pages';
 import {
   PROBLEM_TYPES,
   problemSchema,
-  type ReleasePage,
+  previewSchema,
   releasePageSchema,
   searchResultSchema,
   sharedPageSchema,
@@ -53,9 +53,21 @@ const appleAlbum = {
   artistName: 'Madonna',
   collectionViewUrl: 'https://music.apple.com/us/album/x/1?uo=4',
 };
-const nothing = { match: null, source: null, songs: [], albums: [] };
+const nothing = {
+  match: null,
+  source: null,
+  pasted: null,
+  songs: [],
+  albums: [],
+};
 
 const listenBrainz = 'labs.api.listenbrainz.org/spotify-id-from-metadata/json';
+
+const soundCloudSong = {
+  title: 'Flickermood by Forss',
+  author_name: 'Forss',
+  thumbnail_url: 'https://i1/cover.jpg',
+};
 
 type Answers = Record<string, unknown>;
 
@@ -109,13 +121,17 @@ describe('the site', () => {
   const get = async (path: string, variables: MusicEnv = {}) =>
     createAPI(variables).request(`/api/v1${path}`);
 
-  type ShareParams = { kind?: string; id?: string; source?: string | null };
-
-  const share = async ({ kind = 'song', id = '1', source }: ShareParams = {}) =>
+  const share = async (request: Record<string, unknown> = {}) =>
     createAPI().request('/api/v1/pages', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ kind, id, source: source ?? null }),
+      body: JSON.stringify({
+        kind: 'song',
+        id: '1',
+        source: null,
+        links: [{ service: 'spotify', url: null }],
+        ...request,
+      }),
     });
 
   const search = async (q: string) => {
@@ -183,13 +199,45 @@ describe('the site', () => {
       expect(match).toMatchObject({ kind: 'song', id: '1' });
     });
 
-    it('lists results for a link in doubt', async () => {
+    it('lists results for a link in doubt, with the link itself', async () => {
       serve({
         'www.youtube.com/oembed': { title: 'my cat', author_name: 'Bob' },
       });
-      const { match, songs } = await search('https://youtu.be/dQw4w9WgXcQ');
-      expect(match).toBeNull();
-      expect(songs).toHaveLength(1);
+      const result = await search('https://youtu.be/dQw4w9WgXcQ');
+      expect(result.match).toBeNull();
+      expect(result.songs).toHaveLength(1);
+      expect(result.pasted).toMatchObject({ id: null, title: 'my cat' });
+      expect(result.source?.service).toBe('youtube');
+    });
+
+    it('opens a link that Deezer has nothing like', async () => {
+      serve({
+        'api.deezer.com/search/track': { data: [] },
+        'api.deezer.com/search/album': { data: [] },
+        'soundcloud.com/oembed': soundCloudSong,
+      });
+      const { match, source } = await search(
+        'https://soundcloud.com/forss/flickermood?si=me',
+      );
+      expect(match).toEqual({
+        kind: 'song',
+        id: null,
+        title: 'Flickermood',
+        artist: 'Forss',
+        cover: 'https://i1/cover.jpg',
+      });
+      expect(source?.url).toBe('https://soundcloud.com/forss/flickermood');
+    });
+
+    it('opens a Bandcamp link', async () => {
+      const html = `
+        <meta property="og:title" content="Hung Up &lt;3, by Madonna">
+        <meta property="og:image" content="https://f4/cover.jpg">`;
+      serve({ 'madonna.bandcamp.com/track/hung-up': new Response(html) });
+      const { match } = await search(
+        'https://madonna.bandcamp.com/track/hung-up',
+      );
+      expect(match).toMatchObject({ kind: 'song', id: '1' });
     });
 
     it('follows short links, but only to known services', async () => {
@@ -226,8 +274,8 @@ describe('the site', () => {
 
   describe('GET /songs/:id', () => {
     const links = async (response: Response) => {
-      const page = releasePageSchema.parse(await response.json());
-      return page.links.map(({ service, url, exact }) => [service, exact, url]);
+      const preview = previewSchema.parse(await response.json());
+      return preview.links.map(({ service, url }) => [service, url]);
     };
 
     it('links to every service', async () => {
@@ -249,10 +297,12 @@ describe('the site', () => {
         },
       });
       expect(await links(await get('/songs/1', env))).toEqual([
-        ['spotify', true, 'https://open.spotify.com/track/abc'],
-        ['apple', true, 'https://geo.music.apple.com/us/album/x/1?i=2'],
-        ['youtube', true, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'],
-        ['deezer', true, 'https://www.deezer.com/track/1'],
+        ['spotify', 'https://open.spotify.com/track/abc'],
+        ['apple', 'https://geo.music.apple.com/us/album/x/1?i=2'],
+        ['youtube', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'],
+        ['deezer', 'https://www.deezer.com/track/1'],
+        ['soundcloud', null],
+        ['bandcamp', null],
       ]);
     });
 
@@ -262,9 +312,9 @@ describe('the site', () => {
         'itunes.apple.com/search': new Response(null, { status: 403 }),
       });
       const [, song] = await links(await get('/songs/1'));
-      expect(song[2]).toBe('https://geo.music.apple.com/us/album/x/1?i=2');
+      expect(song[1]).toBe('https://geo.music.apple.com/us/album/x/1?i=2');
       const [, found] = await links(await get('/albums/2'));
-      expect(found[2]).toBe('https://geo.music.apple.com/us/album/x/1');
+      expect(found[1]).toBe('https://geo.music.apple.com/us/album/x/1');
     });
 
     it('asks Apple again when it refuses once', async () => {
@@ -274,7 +324,7 @@ describe('the site', () => {
         async () => new Response(null, { status: 403 }),
       );
       const [, found] = await links(await get('/albums/2'));
-      expect(found[1]).toBe(true);
+      expect(found[1]).not.toBeNull();
     });
 
     it('only links to Spotify when its page confirms the song', async () => {
@@ -288,7 +338,7 @@ describe('the site', () => {
         ),
       });
       const [spotify] = await links(await get('/songs/1'));
-      expect(spotify[2]).toBe('https://open.spotify.com/track/abc');
+      expect(spotify[1]).toBe('https://open.spotify.com/track/abc');
 
       serve({
         [listenBrainz]: [{ spotify_track_ids: ['live'] }],
@@ -297,7 +347,7 @@ describe('the site', () => {
         ),
       });
       const [other] = await links(await get('/songs/1'));
-      expect(other[1]).toBe(false);
+      expect(other[1]).toBeNull();
     });
 
     it('finds an album on Spotify through one of its songs', async () => {
@@ -311,7 +361,7 @@ describe('the site', () => {
         ),
       });
       const [spotify] = await links(await get('/albums/2'));
-      expect(spotify[2]).toBe('https://open.spotify.com/album/xyz');
+      expect(spotify[1]).toBe('https://open.spotify.com/album/xyz');
     });
 
     describe('with an Apple Music key', () => {
@@ -338,7 +388,7 @@ describe('the site', () => {
       it('finds a song by its code, with a signed request', async () => {
         serve({ [`${catalog}/songs`]: { data: [song] } });
         const [, apple] = await links(await get('/songs/1', key));
-        expect(apple[2]).toBe('https://geo.music.apple.com/us/album/x/1?i=2');
+        expect(apple[1]).toBe('https://geo.music.apple.com/us/album/x/1?i=2');
 
         const { url, headers } = mockFetch.mock.calls
           .map(([input, init]) => new Request(input, init))
@@ -369,7 +419,7 @@ describe('the site', () => {
           [`${catalog}/search`]: { results: { songs: { data: [song] } } },
         });
         const [, apple] = await links(await get('/songs/1', key));
-        expect(apple[1]).toBe(true);
+        expect(apple[1]).not.toBeNull();
       });
 
       it('finds nothing for a link that does not exist', async () => {
@@ -382,18 +432,44 @@ describe('the site', () => {
       it('opens the page even when the key is wrong', async () => {
         const wrong = { ...key, APPLE_MUSIC_PRIVATE_KEY: 'oops' };
         const [, apple] = await links(await get('/songs/1', wrong));
-        expect(apple[1]).toBe(false);
+        expect(apple[1]).toBeNull();
       });
     });
 
-    it('links to a search when it cannot find a link', async () => {
-      const found = await links(await get('/songs/1'));
-      expect(found[0]).toEqual([
-        'spotify',
-        false,
-        'https://open.spotify.com/search/Madonna%20Hung%20Up%20%3C3',
-      ]);
-      expect(found[2].slice(0, 2)).toEqual(['youtube', false]);
+    const readLinks = async (path: string, variables?: MusicEnv) => {
+      const response = await get(path, variables);
+      const { links: found } = previewSchema.parse(await response.json());
+      return new Map(found.map((link) => [link.service, link]));
+    };
+
+    it('offers a search when it cannot tell', async () => {
+      const found = await readLinks('/songs/1');
+      expect(found.get('spotify')).toEqual({
+        service: 'spotify',
+        url: null,
+        searchURL: 'https://open.spotify.com/search/Madonna%20Hung%20Up%20%3C3',
+        missing: false,
+        candidates: null,
+      });
+      expect(found.get('bandcamp')?.missing).toBe(false);
+    });
+
+    it('tells a missing release from a doubt and from a failure', async () => {
+      const other = { ...appleSong, trackName: 'Hung Up <3 (Live)' };
+      serve({ 'itunes.apple.com/search': { results: [other] } });
+      const doubt = (await readLinks('/songs/1')).get('apple');
+      expect(doubt).toMatchObject({ url: null, missing: false });
+      expect(doubt?.candidates).toHaveLength(1);
+
+      serve({ 'itunes.apple.com/search': { results: [] } });
+      const missing = (await readLinks('/songs/1')).get('apple');
+      expect(missing).toMatchObject({ url: null, missing: true });
+
+      serve({
+        'itunes.apple.com/search': new Response(null, { status: 403 }),
+      });
+      const failed = (await readLinks('/songs/1')).get('apple');
+      expect(failed).toMatchObject({ url: null, missing: false });
     });
 
     it('caches a page only briefly when a service failed', async () => {
@@ -411,17 +487,97 @@ describe('the site', () => {
     });
   });
 
+  describe('GET /previews', () => {
+    it('previews what is not on Deezer', async () => {
+      serve({
+        'soundcloud.com/oembed': soundCloudSong,
+        'api.deezer.com/search/track': { data: [] },
+      });
+      const url = 'https://soundcloud.com/forss/flickermood';
+      const response = await get(`/previews?url=${encodeURIComponent(url)}`);
+      const preview = previewSchema.parse(await response.json());
+      expect(preview).toMatchObject({ id: null, title: 'Flickermood' });
+      const found = new Map(preview.links.map((link) => [link.service, link]));
+      expect(found.get('soundcloud')?.url).toBe(url);
+      expect(found.get('deezer')?.missing).toBe(true);
+    });
+  });
+
+  describe('GET /candidates', () => {
+    const find = async (query: Record<string, string>) =>
+      get(
+        `/candidates?${new URLSearchParams({ kind: 'song', title: 'Hung Up <3', artist: 'Madonna', ...query }).toString()}`,
+        env,
+      );
+
+    it('lists every version, not only the match', async () => {
+      const video = (id: string, title: string) => ({
+        id: { videoId: id },
+        snippet: { title, channelTitle: 'Madonna' },
+      });
+      serve({
+        'www.googleapis.com/youtube/v3/search': {
+          items: [video('a', 'Hung Up &lt;3'), video('b', 'Hung Up (Live)')],
+        },
+      });
+      const response = await find({ service: 'youtube' });
+      expect(await response.json()).toEqual([
+        expect.objectContaining({
+          url: 'https://www.youtube.com/watch?v=a',
+          title: 'Hung Up <3',
+        }),
+        expect.objectContaining({ title: 'Hung Up (Live)' }),
+      ]);
+    });
+
+    it('has none where searching is not possible', async () => {
+      const response = await find({ service: 'bandcamp' });
+      expect(await response.json()).toEqual([]);
+    });
+
+    it('answers 422 for an unknown service', async () => {
+      expect((await find({ service: 'napster' })).status).toBe(422);
+    });
+  });
+
+  describe('GET /links', () => {
+    const read = async (url: string) =>
+      get(`/links?url=${encodeURIComponent(url)}`);
+
+    it('describes a link', async () => {
+      serve({ 'soundcloud.com/oembed': soundCloudSong });
+      const response = await read('https://soundcloud.com/forss/flickermood');
+      expect(await response.json()).toMatchObject({
+        service: 'soundcloud',
+        title: 'Flickermood',
+      });
+    });
+
+    it('answers 404 to a link that leads nowhere', async () => {
+      serve({ 'soundcloud.com/oembed': new Response(null, { status: 404 }) });
+      const gone = await read('https://soundcloud.com/forss/gone');
+      expect(gone.status).toBe(404);
+      expect((await read('https://example.com/song')).status).toBe(404);
+      expect((await read('hello')).status).toBe(404);
+    });
+
+    it('does not follow a Bandcamp page to another site', async () => {
+      const moved = new Response(null, {
+        status: 302,
+        headers: { location: 'https://internal/secret' },
+      });
+      serve({ 'madonna.bandcamp.com/track/x': moved });
+      const response = await read('https://madonna.bandcamp.com/track/x');
+      expect(response.status).toBe(502);
+      expect(mockFetch).toHaveBeenCalledOnce();
+    });
+  });
+
   describe('/pages', () => {
     const video = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
-    const madonna = {
-      'www.youtube.com/oembed': {
-        title: 'Madonna - Hung Up <3 (Official Video)',
-        author_name: 'Madonna',
-      },
-    };
 
-    const create = async (params?: ShareParams) => {
-      const response = await share(params);
+    const create = async (request?: Record<string, unknown>) => {
+      const response = await share(request);
       expect(response.status).toBe(201);
       return sharedPageSchema.parse(await response.json());
     };
@@ -431,9 +587,6 @@ describe('the site', () => {
       expect(response.status).toBe(200);
       return releasePageSchema.parse(await response.json());
     };
-
-    const linkTo = (page: ReleasePage, service: string) =>
-      page.links.find((link) => link.service === service);
 
     it('stores nothing until a page is shared', async () => {
       await search('hung up');
@@ -452,44 +605,57 @@ describe('the site', () => {
       expect(second.page).toEqual(first.page);
     });
 
-    it('keeps the link that led to the page', async () => {
-      serve(madonna);
-      const { source } = await search('https://youtu.be/dQw4w9WgXcQ?si=me');
-      expect(source).toEqual({ service: 'youtube', url: video, exact: true });
-
-      const { shareId } = await create({ source: video });
-      expect(linkTo(await open(shareId), 'youtube')).toEqual(source);
+    it('only links to the chosen services, as chosen', async () => {
+      const { page } = await create({
+        links: [
+          { service: 'youtube', url: 'https://youtu.be/dQw4w9WgXcQ?si=me' },
+          { service: 'spotify', url: null },
+        ],
+      });
+      expect(page.links).toEqual([
+        {
+          service: 'spotify',
+          url: 'https://open.spotify.com/search/Madonna%20Hung%20Up%20%3C3',
+          exact: false,
+        },
+        { service: 'youtube', url: video, exact: true },
+      ]);
     });
 
     it.each([
-      ['about something else', video],
-      ['from an unknown site', 'https://example.com/watch?v=dQw4w9WgXcQ'],
-    ])('ignores a link %s', async (_name, source) => {
-      serve({
-        'www.youtube.com/oembed': { title: 'my cat', author_name: 'Bob' },
+      ['to another site', [{ service: 'youtube', url: 'https://evil.com/x' }]],
+      ['to another service', [{ service: 'spotify', url: video }]],
+      ['that runs', [{ service: 'youtube', url: 'javascript:alert(1)' }]],
+      [
+        'twice',
+        [
+          { service: 'youtube', url: video },
+          { service: 'youtube', url: null },
+        ],
+      ],
+      ['to nothing', []],
+    ])('refuses links %s', async (_name, links) => {
+      expect((await share({ links })).status).toBe(422);
+      expect(await readdir(directory)).toEqual([]);
+    });
+
+    it('shares what is not on Deezer', async () => {
+      serve({ 'soundcloud.com/oembed': soundCloudSong });
+      const source = 'https://soundcloud.com/forss/flickermood';
+      const { page } = await create({
+        id: null,
+        source,
+        links: [{ service: 'soundcloud', url: source }],
       });
-      const { page } = await create({ source });
-      expect(linkTo(page, 'youtube')?.exact).toBe(false);
+      expect(page).toMatchObject({ id: null, title: 'Flickermood' });
+      expect((await share({ id: null })).status).toBe(422);
     });
 
-    it('looks again for links that were missing', async () => {
-      const refused = {
-        'itunes.apple.com/lookup': new Response(null, { status: 403 }),
-        'itunes.apple.com/search': new Response(null, { status: 403 }),
-      };
-      serve(refused);
-      const { shareId, page } = await create();
-      expect(linkTo(page, 'apple')?.exact).toBe(false);
-      serve();
-      expect(linkTo(await open(shareId), 'apple')?.exact).toBe(true);
-    });
-
-    it('still opens after Deezer has removed the release', async () => {
+    it('opens without asking any service', async () => {
       const { shareId } = await create();
-      serve({ 'api.deezer.com/track/1': { error: { code: 800 } } });
-      const page = await open(shareId);
-      expect(page.title).toBe('Hung Up <3');
-      expect(linkTo(page, 'apple')?.exact).toBe(true);
+      mockFetch.mockClear();
+      expect((await open(shareId)).title).toBe('Hung Up <3');
+      expect(mockFetch).not.toHaveBeenCalled();
     });
 
     it('caches a shared page for longer than a preview', async () => {
@@ -522,6 +688,7 @@ describe('the site', () => {
         createPages({
           music: createMusic(),
           html,
+          origin: 'https://skeud.link',
           onUnexpectedError: mockOnUnexpectedError,
         }).request(`/${shareId}`);
 
@@ -530,8 +697,13 @@ describe('the site', () => {
         mockFetch.mockClear();
         const body = await (await openHTML(shareId)).text();
         expect(body).toContain('<title>Hung Up &lt;3 · Madonna</title>');
+        expect(body).toContain('og:title" content="Hung Up &lt;3 · Madonna"');
+        expect(body).toContain('og:description" content="Song on Spotify"');
         expect(body).toContain('og:image" content="https://covers/xl"');
-        expect(body).not.toContain('Skeud.link');
+        expect(body).toContain(
+          `og:url" content="https://skeud.link/${shareId}"`,
+        );
+        expect(body).not.toContain('<title>Skeud.link</title>');
         expect(mockFetch).not.toHaveBeenCalled();
       });
 

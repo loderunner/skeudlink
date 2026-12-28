@@ -1,18 +1,11 @@
 import { NotFoundError } from '@/server/errors';
+import { type ReleaseKind } from '@/shared/api';
 
 import { type AppleMusicKey, createAppleMusicAPI } from './apple-music-api';
 import { createITunes } from './itunes';
 import { findMatch, searchText } from './matching';
-import { type StreamingService } from './streaming-service';
-
-// On this host, Apple sends visitors to the store of their own country. The
-// address must still name a country where the release exists.
-const localize = (address: string) => {
-  const url = new URL(address);
-  url.host = 'geo.music.apple.com';
-  url.searchParams.delete('uo');
-  return url.href;
-};
+import { localizeAppleURL } from './music-link';
+import { type StreamingService, summarize } from './streaming-service';
 
 /** Options of `createAppleMusic`. */
 export type AppleMusicOptions = {
@@ -36,23 +29,33 @@ export function createAppleMusic({
       ? createITunes(country)
       : createAppleMusicAPI(key, country);
 
+  const search = async (kind: ReleaseKind, text: string) => {
+    const found = await source.search(kind, text);
+    return found.map((release) => ({
+      ...release,
+      url: localizeAppleURL(release.url),
+    }));
+  };
+
   return {
     describe: async ({ kind, id, country: store }) => {
       const release = await source.get({ kind, id, country: store ?? country });
       if (release === undefined) {
         throw new NotFoundError(`No ${kind} ${id} on Apple Music`);
       }
-      return { clues: [release], url: localize(release.url) };
+      return { clues: [release], cover: release.cover };
     },
     find: async (release) => {
-      const match =
-        (await source.findByCode(release)) ??
-        findMatch(
-          await source.search(release.kind, searchText(release)),
-          release,
-        );
-      return match === undefined ? undefined : localize(match.url);
+      const same = await source.findByCode(release);
+      if (same !== undefined) {
+        const url = localizeAppleURL(same.url);
+        return { url, candidates: null, missing: false };
+      }
+      const candidates = await search(release.kind, searchText(release));
+      return summarize(candidates, findMatch(candidates, release)?.url);
     },
+    search: async ({ kind, title, artist }) =>
+      search(kind, searchText({ title, artist, duration: null })),
     searchURL: (text) =>
       `https://music.apple.com/${country}/search?${new URLSearchParams({ term: text }).toString()}`,
   };

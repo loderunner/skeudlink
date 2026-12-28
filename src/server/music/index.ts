@@ -1,13 +1,15 @@
 import { type PageStore } from '@/server/shared-pages';
 
 import { createAppleMusic } from './apple';
+import { createBandcamp } from './bandcamp';
 import { fetchCoverHue } from './cover-hue';
-import { createDeezer } from './deezer';
+import { createDeezer, createDeezerLinks } from './deezer';
 import { createMusicService, type MusicService } from './service';
+import { createSoundCloud } from './soundcloud';
 import { createSpotify } from './spotify';
 import { createYouTube } from './youtube';
 
-export { type FoundPage, type MusicService } from './service';
+export { type FoundPreview, type MusicService } from './service';
 
 /** Environment variables of the music service. All are optional. */
 export type MusicEnv = {
@@ -45,8 +47,9 @@ export function createMusicFromEnv(
     teamId === undefined || keyId === undefined || privateKey === undefined
       ? undefined
       : { teamId, keyId, privateKey };
+  const catalog = createDeezer();
   return createMusicService({
-    catalog: createDeezer(),
+    catalog,
     services: {
       spotify: createSpotify(),
       apple: createAppleMusic({
@@ -54,6 +57,9 @@ export function createMusicFromEnv(
         country: read(env.APPLE_MUSIC_COUNTRY)?.toLowerCase() ?? 'us',
       }),
       youtube: createYouTube(read(env.YOUTUBE_API_KEY)),
+      deezer: createDeezerLinks(catalog),
+      soundcloud: createSoundCloud(),
+      bandcamp: createBandcamp(),
     },
     store,
     fetchCoverHue,

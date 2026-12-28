@@ -17,8 +17,13 @@ These are settled. Don't change them without asking.
 - **Share** creates the page. Nothing else writes anything. Each share is
   unique: sharing the same song again makes another page. There is no lookup.
 - A shared page's links never change.
-- When a release can't be found on a service, the link opens a search there, and
-  a magnifying glass says so. Never guess: a wrong song is worse than a search.
+- The preview is where the page is prepared: leave services out, choose another
+  version, paste a link. Every service starts included, except where the release
+  is missing. The shared page has none of these controls.
+- A release that Deezer doesn't have can still get a page, from its link.
+- When it isn't certain that a service has the release, the link opens a search
+  there, and a magnifying glass says so. Never guess: a wrong song is worse than
+  a search. When the service answers that it has nothing at all, it is missing.
 - A page takes its color from its cover.
 
 ---
@@ -34,6 +39,7 @@ These are settled. Don't change them without asking.
 | SPA routing     | React Router as a client-side library (declarative mode)                                 |
 | SPA data        | `useSWR`                                                                                 |
 | Styling         | Tailwind CSS v4, tokens in `src/ui/styles.css`, all derived from `--hue`                 |
+| UI primitives   | Base UI for dialogs                                                                      |
 | Icons and fonts | `@phosphor-icons/react`, `simple-icons` for logos; `@fontsource-variable/gabarito`       |
 | Bundling        | `vite build`, `tsdown` and `vercel-output.ts` write `.vercel/output/` (Build Output API) |
 | Package manager | pnpm: always `pnpm add`/`pnpm remove`, never edit dependencies by hand. Exact versions   |
@@ -50,7 +56,8 @@ These are settled. Don't change them without asking.
 
 # Architecture
 
-Deezer is the catalog: its API needs no key, and gives every release its ID.
+Deezer is the catalog: its API needs no key, and gives releases their ID. What
+it doesn't have is only known by its link, and has a `null` ID.
 
 - `src/server/music/service.ts` turns a pasted link into a title and an artist,
   then finds them on Deezer. For a page, it does the reverse on each service.
@@ -63,22 +70,24 @@ Deezer is the catalog: its API needs no key, and gives every release its ID.
   None of these are documented APIs, and they may change.
 - `apple.ts` uses the Apple Music API with a key, and the iTunes Search API
   without one. Apple often refuses the latter to servers that share an address.
+- SoundCloud and Bandcamp links can be read, but not found. SoundCloud's API
+  needs a paid plan, its terms forbid scraping, and both sites' `robots.txt`
+  exclude their search. Don't search them.
 - Apple Music links are on `geo.music.apple.com`, which sends visitors to their
   own country's store. Pages are cached, so the server can't choose for them.
 - Odesli (song.link) retired its public API in July 2026. Don't use it.
 - `src/server/shared-pages/` keeps the pages, one blob each, written once. A
-  blob only has exact links; the others are looked for again when the page is
-  read.
+  blob has everything the page shows, so opening it asks no service.
 - The preview is at `/new`, and its content is in the browser's history: it
   survives a refresh, but its address leads nobody else anywhere.
 - The share menu needs a recent tap, and the page must exist before its address
   is shared. If creating it takes too long, the button asks for another tap.
-- The link someone pasted goes from the search to the page in the browser's
-  history, then to the server with the share. The server reads it again and
-  drops it if it isn't about the release: the API is public.
-- Vercel's CDN caches a shared page for a month, a preview for a day, and either
-  for five minutes if a service failed. A deployment empties the cache.
-  YouTube's daily limit of searches is low.
+- `POST /pages` takes the links the preview shows. The server only checks that
+  each one opens music on its service, and writes its address again.
+- YouTube allows 100 searches a day, so the preview already contains what a
+  service found. The picker only searches where `candidates` is `null`.
+- Vercel's CDN caches a shared page for a month, and a preview for a day, or for
+  five minutes if a service failed. A deployment empties the cache.
 - `src/server/page/` serves `/:shareId`: the built `index.html` with a title and
   a cover, for messaging apps. The development server doesn't.
 - `share.png` and `apple-touch-icon.png` in `src/ui/public/` are renders of
@@ -86,7 +95,7 @@ Deezer is the catalog: its API needs no key, and gives every release its ID.
 
 ```
 src/
-  shared/   api/ (schemas and types)  client/  release/ (withSource)
+  shared/   api/ (schemas and types)  client/
   server/   api/ (Hono routes)  music/ (services, matching)  page/ (previews)
             shared-pages/ (stores)  cache.ts  dev.ts  vercel.ts
   ui/       components/ (shared by routes)

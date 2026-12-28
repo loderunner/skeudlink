@@ -1,4 +1,13 @@
+import { z } from 'zod';
+
 import {
+  type Candidate,
+  candidateSchema,
+  type CandidatesQuery,
+  type LinkDescription,
+  linkDescriptionSchema,
+  type Preview,
+  previewSchema,
   type ReleaseKind,
   type ReleasePage,
   releasePageSchema,
@@ -45,19 +54,56 @@ export async function fetchSearch(q: string): Promise<SearchResult> {
   return searchResultSchema.parse(await read(response));
 }
 
+/** What to preview: a release on Deezer, or what a link is about. */
+export type PreviewSource = {
+  /** Whether it is a song or an album. */
+  kind: ReleaseKind;
+  /** ID of the release. `null` if it isn't on Deezer. */
+  id: string | null;
+  /** Address of the link that describes a release without an ID. */
+  source: string | null;
+};
+
 /**
- * `GET /api/v1/songs/:id` or `GET /api/v1/albums/:id`.
+ * `GET /api/v1/songs/:id`, `GET /api/v1/albums/:id` or `GET /api/v1/previews`.
  *
- * @param kind - Whether it is a song or an album.
- * @param id - ID of the release.
+ * @param source - What to preview.
  */
-export async function fetchPreview(
-  kind: ReleaseKind,
-  id: string,
-): Promise<ReleasePage> {
+export async function fetchPreview({
+  kind,
+  id,
+  source,
+}: PreviewSource): Promise<Preview> {
+  if (id === null) {
+    const query = { url: source ?? '' };
+    const response = await client.previews.$get({ query });
+    return previewSchema.parse(await read(response));
+  }
   const routes = kind === 'song' ? client.songs : client.albums;
   const response = await routes[':id{[0-9]+}'].$get({ param: { id } });
-  return releasePageSchema.parse(await read(response));
+  return previewSchema.parse(await read(response));
+}
+
+/**
+ * `GET /api/v1/candidates`.
+ *
+ * @param query - What to look for, and on which service.
+ */
+export async function fetchCandidates(
+  query: CandidatesQuery,
+): Promise<Candidate[]> {
+  const response = await client.candidates.$get({ query });
+  return z.array(candidateSchema).parse(await read(response));
+}
+
+/**
+ * `GET /api/v1/links`.
+ *
+ * @param url - A link to a song or an album.
+ */
+export async function fetchLink(url: string): Promise<LinkDescription> {
+  const response = await client.links.$get({ query: { url } });
+  return linkDescriptionSchema.parse(await read(response));
 }
 
 /**

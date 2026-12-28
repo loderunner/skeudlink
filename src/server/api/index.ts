@@ -4,6 +4,7 @@ import { type MusicService } from '@/server/music';
 
 import { createErrorHandler, notFoundHandler } from './problems';
 import {
+  createChoiceRoutes,
   createPageRoutes,
   createPreviewRoutes,
   createSearchRoutes,
@@ -28,7 +29,8 @@ export function createApiV1({ music, onUnexpectedError }: ApiDeps) {
     .basePath('/api/v1')
     .route('/search', createSearchRoutes(music))
     .route('/pages', createPageRoutes(music))
-    .route('/', createPreviewRoutes(music));
+    .route('/', createPreviewRoutes(music))
+    .route('/', createChoiceRoutes(music));
   app.onError(createErrorHandler(onUnexpectedError));
   app.notFound(notFoundHandler);
   return app;

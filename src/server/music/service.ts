@@ -1,17 +1,22 @@
-import { NotFoundError } from '@/server/errors';
+import { NotFoundError, ValidationError } from '@/server/errors';
 import { createShareId, type PageStore } from '@/server/shared-pages';
 import {
+  type Candidate,
+  type CandidatesQuery,
+  type LinkDescription,
+  type Preview,
+  type PreviewLink,
   type Release,
   type ReleaseKind,
   type ReleasePage,
   type SearchResult,
   type Service,
+  SERVICE_NAMES,
   type ServiceLink,
   SERVICES,
   type SharedPage,
   type ShareRequest,
 } from '@/shared/api';
-import { withSource } from '@/shared/release';
 
 import { type Catalog } from './deezer';
 import { request } from './http';
@@ -23,6 +28,7 @@ import {
   shortLink,
 } from './music-link';
 import {
+  type Description,
   type ReleaseDetails,
   type StreamingService,
 } from './streaming-service';
@@ -31,10 +37,10 @@ const MAX_REDIRECTS = 5;
 const MAX_SONGS = 8;
 const MAX_ALBUMS = 8;
 
-/** A release's page, and whether every service answered. */
-export type FoundPage = {
-  /** The page. */
-  page: ReleasePage;
+/** A preview, and whether every service answered. */
+export type FoundPreview = {
+  /** The preview. */
+  preview: Preview;
   /** Whether no service failed. If one did, try again soon. */
   complete: boolean;
 };
@@ -44,21 +50,25 @@ export type MusicService = {
   /** Finds releases from a title or a link. */
   search: (text: string) => Promise<SearchResult>;
   /** Previews a release's page. Throws a `NotFoundError` if it doesn't exist. */
-  getPreview: (kind: ReleaseKind, id: string) => Promise<FoundPage>;
+  getPreview: (kind: ReleaseKind, id: string) => Promise<FoundPreview>;
+  /** Previews a page about what a link opens, for what isn't on Deezer. */
+  getLinkPreview: (address: string) => Promise<FoundPreview>;
+  /** Lists what looks like a release on one service. */
+  getCandidates: (query: CandidatesQuery) => Promise<Candidate[]>;
+  /** Describes a link. Throws a `NotFoundError` if it isn't about music. */
+  getLink: (address: string) => Promise<LinkDescription>;
   /** Creates a page with an ID of its own, however often it was shared. */
   sharePage: (request: ShareRequest) => Promise<SharedPage>;
   /** Reads a shared page. Throws a `NotFoundError` when it doesn't exist. */
-  getSharedPage: (shareId: string) => Promise<FoundPage>;
-  /** Reads what a shared page is about, without asking any service. */
-  getSharedRelease: (shareId: string) => Promise<Release>;
+  getSharedPage: (shareId: string) => Promise<ReleasePage>;
 };
 
 /** What the music service needs. */
 export type MusicServiceDeps = {
   /** Gives releases their ID. */
   catalog: Catalog;
-  /** The other services. */
-  services: Record<Exclude<Service, 'deezer'>, StreamingService>;
+  /** Where to find releases. */
+  services: Record<Service, StreamingService>;
   /** Where shared pages are kept. */
   store: PageStore;
   /** Finds the hue of a cover. */
@@ -70,6 +80,7 @@ export type MusicServiceDeps = {
 const nothing: SearchResult = {
   match: null,
   source: null,
+  pasted: null,
   songs: [],
   albums: [],
 };
@@ -81,9 +92,6 @@ const pickRelease = ({ kind, id, title, artist, cover }: Release): Release => ({
   artist,
   cover,
 });
-
-const deezerURL = ({ kind, id }: Release) =>
-  `https://www.deezer.com/${kind === 'song' ? 'track' : 'album'}/${id}`;
 
 // Deezer lists the same song once per album it is on.
 const withoutDuplicates = (releases: ReleaseDetails[]) => {
@@ -108,6 +116,34 @@ const followShortLink = async (url: URL): Promise<MusicLink | undefined> => {
     current = location === null ? null : URL.parse(location, current.href);
   }
   return undefined;
+};
+
+// A release that is only known through a link.
+const fromDescription = (
+  { kind }: MusicLink,
+  { clues: [clue], cover }: Description,
+): ReleaseDetails => ({
+  kind,
+  id: null,
+  title: clue.title,
+  artist: clue.artist,
+  duration: clue.duration,
+  cover,
+  code: null,
+  albumId: null,
+  artists: [clue.artist],
+  songs: [],
+});
+
+// People may choose any version of a song, but anyone can call the API: a link
+// must at least open music on the service it is for.
+const readChosenURL = (service: Service, address: string) => {
+  const link = parseMusicLink(new URL(address));
+  if (link?.service !== service) {
+    const message = `Not a link to ${SERVICE_NAMES[service]}`;
+    throw new ValidationError([{ path: 'links', message }]);
+  }
+  return link.url;
 };
 
 /**
@@ -140,40 +176,38 @@ export function createMusicService({
       const release = await catalog.get(kind, id);
       return { ...nothing, match: pickRelease(release) };
     }
-    const { clues, url } = await services[service].describe(link);
-    for (const clue of clues) {
+    const description = await services[service].describe(link);
+    const source = { service, url: link.url, exact: true };
+    for (const clue of description.clues) {
       const candidates = await catalog.search(kind, searchText(clue));
       const match = findMatch(candidates, clue);
       if (match !== undefined) {
-        const source = { service, url, exact: true };
         return { ...nothing, match: pickRelease(match), source };
       }
     }
-    return clues.length === 0 ? nothing : searchCatalog(searchText(clues[0]));
+    const pasted = pickRelease(fromDescription(link, description));
+    const similar = await searchCatalog(searchText(description.clues[0]));
+    return similar.songs.length === 0 && similar.albums.length === 0
+      ? { ...nothing, match: pasted, source }
+      : { ...similar, pasted, source };
   };
 
-  // Anyone can call the API, so a link is only kept if it is about the release.
-  const readSource = async (
-    address: string,
-    { kind, title, artist }: Release,
-  ): Promise<ServiceLink | null> => {
-    const link = parseMusicLink(new URL(address));
-    if (link === undefined || link.service === 'deezer' || link.kind !== kind) {
-      return null;
+  const readLink = async (address: string) => {
+    const url = findURL(address);
+    const link = url === undefined ? undefined : await followShortLink(url);
+    if (link === undefined) {
+      throw new NotFoundError('Not a link to a song or an album');
     }
-    const { service } = link;
-    const { clues, url } = await services[service].describe(link);
-    const release: Clue = { title, artist, duration: null };
-    return clues.some((clue) => findMatch([release], clue) !== undefined)
-      ? { service, url, exact: true }
-      : null;
+    return {
+      link,
+      description: await services[link.service].describe(link),
+    };
   };
 
-  const buildPage = async (
-    kind: ReleaseKind,
-    id: string,
-    shared: ReleasePage | null,
-  ): Promise<FoundPage> => {
+  const createPreview = async (
+    details: ReleaseDetails,
+    source: MusicLink | null,
+  ): Promise<FoundPreview> => {
     let complete = true;
     const orUndefined = async <T>(promise: Promise<T>) => {
       try {
@@ -185,22 +219,6 @@ export function createMusicService({
       }
     };
 
-    if (shared?.links.length === SERVICES.length) {
-      return { page: shared, complete };
-    }
-
-    // A shared page still opens if Deezer has removed the release.
-    const details =
-      shared === null
-        ? await catalog.get(kind, id)
-        : ((await orUndefined(catalog.get(kind, id))) ?? {
-            ...shared,
-            duration: null,
-            code: null,
-            albumId: null,
-            artists: [shared.artist],
-            songs: [],
-          });
     const album =
       details.albumId === null
         ? details
@@ -211,43 +229,40 @@ export function createMusicService({
       albumTitle: album?.title ?? null,
     };
 
-    const toLink = async (service: Service): Promise<ServiceLink> => {
-      const kept = shared?.links.find((link) => link.service === service);
-      if (kept !== undefined) {
-        return kept;
-      }
-      if (service === 'deezer') {
-        return { service, url: deezerURL(details), exact: true };
-      }
+    const toLink = async (service: Service): Promise<PreviewLink> => {
       const { find, searchURL } = services[service];
-      const url = await orUndefined(find(wanted));
-      return url === undefined
-        ? { service, url: searchURL(searchText(details)), exact: false }
-        : { service, url, exact: true };
+      const finding =
+        source?.service === service
+          ? { url: source.url, candidates: null, missing: false }
+          : await orUndefined(find(wanted));
+      return {
+        service,
+        url: finding?.url ?? null,
+        searchURL: searchURL(searchText(details)),
+        missing: finding?.missing ?? false,
+        candidates: finding?.candidates ?? null,
+      };
     };
-    const findHue = async (cover: string | null) =>
-      cover === null ? null : orUndefined(fetchCoverHue(cover));
 
     const [hue, links] = await Promise.all([
-      shared?.hue ?? findHue(details.cover),
+      orUndefined(findHue(details.cover)),
       Promise.all(SERVICES.map(toLink)),
     ]);
     return {
-      page: {
-        ...pickRelease(shared ?? details),
-        hue: hue ?? null,
-        links,
-      },
+      preview: { ...pickRelease(details), hue: hue ?? null, links },
       complete,
     };
   };
 
-  const readShared = async (shareId: string) => {
-    const page = await store.read(shareId);
-    if (page === null) {
-      throw new NotFoundError(`No page ${shareId}`);
+  const findHue = async (cover: string | null) =>
+    cover === null ? null : fetchCoverHue(cover);
+
+  const getDetails = async ({ kind, id, source }: ShareRequest) => {
+    if (id !== null) {
+      return catalog.get(kind, id);
     }
-    return page;
+    const { link, description } = await readLink(source ?? '');
+    return fromDescription(link, description);
   };
 
   return {
@@ -266,27 +281,57 @@ export function createMusicService({
         throw error;
       }
     },
-    getPreview: async (kind, id) => buildPage(kind, id, null),
-    sharePage: async ({ kind, id, source: address }) => {
-      const { page: preview } = await buildPage(kind, id, null);
-      let source: ServiceLink | null = null;
-      if (address !== null) {
-        try {
-          source = await readSource(address, preview);
-        } catch (error) {
-          onServiceError(error);
+    getPreview: async (kind, id) =>
+      createPreview(await catalog.get(kind, id), null),
+    getLinkPreview: async (address) => {
+      const { link, description } = await readLink(address);
+      return createPreview(fromDescription(link, description), link);
+    },
+    getCandidates: async ({ service, ...release }) =>
+      services[service].search(release),
+    getLink: async (address) => {
+      const { link, description } = await readLink(address);
+      const { title, artist, duration } = description.clues[0];
+      return {
+        service: link.service,
+        url: link.url,
+        title,
+        artist,
+        duration,
+        cover: description.cover,
+      };
+    },
+    sharePage: async (shared) => {
+      const chosen = new Map(
+        shared.links.map(({ service, url }) => [
+          service,
+          url === null ? null : readChosenURL(service, url),
+        ]),
+      );
+      const details = await getDetails(shared);
+      const hue = await findHue(details.cover).catch((error: unknown) => {
+        onServiceError(error);
+        return null;
+      });
+      const links = SERVICES.flatMap((service): ServiceLink[] => {
+        const url = chosen.get(service);
+        if (url === undefined) {
+          return [];
         }
-      }
-      const page = withSource(preview, source);
+        const search = services[service].searchURL(searchText(details));
+        return [{ service, url: url ?? search, exact: url !== null }];
+      });
+      const page = { ...pickRelease(details), hue, links };
       const shareId = createShareId();
-      const links = page.links.filter((link) => link.exact);
-      await store.create(shareId, { ...page, links });
+      await store.create(shareId, page);
       return { shareId, page };
     },
     getSharedPage: async (shareId) => {
-      const shared = await readShared(shareId);
-      return buildPage(shared.kind, shared.id, shared);
+      const page = await store.read(shareId);
+      if (page === null) {
+        throw new NotFoundError(`No page ${shareId}`);
+      }
+      return page;
     },
-    getSharedRelease: async (shareId) => pickRelease(await readShared(shareId)),
   };
 }

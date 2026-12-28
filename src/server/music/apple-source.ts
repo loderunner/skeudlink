@@ -7,6 +7,8 @@ import { type WantedRelease } from './streaming-service';
 export type AppleRelease = Clue & {
   /** Its address in one country's store. */
   url: string;
+  /** Address of the cover. `null` when there is none. */
+  cover: string | null;
 };
 
 /** What `AppleSource.get` reads. */

@@ -1,12 +1,13 @@
 import { z } from 'zod';
 
 import { NotFoundError, UpstreamError } from '@/server/errors';
-import { type ReleaseKind } from '@/shared/api';
+import { type Candidate, type ReleaseKind } from '@/shared/api';
 
 import { request } from './http';
 import { findSpotifyIds, type SongQuery } from './listenbrainz';
 import { type Clue, findMatch, mainTitle } from './matching';
 import {
+  type CandidateSearch,
   type Description,
   type WantedRelease,
   type StreamingService,
@@ -27,6 +28,9 @@ const embedSchema = z.object({
             subtitle: z.string().optional(),
             artists: z.array(z.object({ name: z.string() })).optional(),
             duration: z.number().optional(),
+            visualIdentity: z
+              .object({ image: z.array(z.object({ url: z.string() })) })
+              .optional(),
           }),
         }),
       }),
@@ -35,6 +39,7 @@ const embedSchema = z.object({
 });
 
 const MAX_CANDIDATES = 4;
+const MAX_CHOICES = 8;
 const MAX_ALBUM_SONGS = 3;
 const TYPES = { song: 'track', album: 'album' } as const;
 
@@ -72,7 +77,10 @@ const describe = async (
         ? null
         : entity.duration / 1000,
   };
-  return { clues: [clue], url: pageURL(kind, id) };
+  return {
+    clues: [clue],
+    cover: entity.visualIdentity?.image.at(0)?.url ?? null,
+  };
 };
 
 // The page of a song names its album.
@@ -104,7 +112,7 @@ const albumQueries = ({ title, artist, songs }: WantedRelease): SongQuery[] =>
   ]);
 
 // ListenBrainz only compares titles, so Spotify's own pages have the last word.
-const find = async (release: WantedRelease) => {
+const findURL = async (release: WantedRelease) => {
   const { kind } = release;
   const queries =
     kind === 'song' ? songQueries(release) : albumQueries(release);
@@ -119,20 +127,48 @@ const find = async (release: WantedRelease) => {
     const id = kind === 'song' ? songId : await findAlbumId(songId);
     if (id !== undefined && !seen.has(id)) {
       seen.add(id);
-      const { clues, url } = await describe(kind, id);
+      const { clues } = await describe(kind, id);
       if (findMatch(clues, release) !== undefined) {
-        return url;
+        return pageURL(kind, id);
       }
     }
   }
   return undefined;
 };
 
+// Songs with the same title are often on several albums.
+const search = async ({ kind, title, artist }: CandidateSearch) => {
+  // Albums can only be found through their songs, which aren't known here.
+  if (kind === 'album') {
+    return [];
+  }
+  const found = await findSpotifyIds([
+    { artist, album: '', title },
+    { artist, album: '', title: mainTitle(title) },
+  ]);
+  const ids = [...new Set(found.flat())].slice(0, MAX_CHOICES);
+  const read = async (id: string): Promise<Candidate[]> => {
+    try {
+      const { clues, cover } = await describe('song', id);
+      return [{ ...clues[0], cover, url: pageURL('song', id) }];
+    } catch {
+      return [];
+    }
+  };
+  return (await Promise.all(ids.map(read))).flat();
+};
+
 /** Creates the Spotify client. It needs no key, unlike Spotify's API. */
 export function createSpotify(): StreamingService {
   return {
     describe: async ({ kind, id }) => describe(kind, id),
-    find,
+    // ListenBrainz doesn't know every song, so nothing is ever surely missing.
+    find: async (release) => ({
+      url: await findURL(release),
+      candidates: null,
+      missing: false,
+    }),
+    search,
     searchURL: (text) =>
       `https://open.spotify.com/search/${encodeURIComponent(text)}`,
   };

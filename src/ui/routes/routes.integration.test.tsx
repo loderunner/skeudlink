@@ -1,10 +1,13 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  type Candidate,
+  type Preview,
+  type PreviewLink,
   type Release,
   type ReleasePage,
   type SearchResult,
@@ -12,6 +15,8 @@ import {
 } from '@/shared/api';
 import {
   ApiError,
+  fetchCandidates,
+  fetchLink,
   fetchPage,
   fetchPreview,
   fetchSearch,
@@ -26,6 +31,8 @@ vi.mock('@/ui/api', { spy: true });
 
 const mockFetchSearch = vi.mocked(fetchSearch);
 const mockFetchPreview = vi.mocked(fetchPreview);
+const mockFetchCandidates = vi.mocked(fetchCandidates);
+const mockFetchLink = vi.mocked(fetchLink);
 const mockFetchPage = vi.mocked(fetchPage);
 const mockSharePage = vi.mocked(sharePage);
 
@@ -47,6 +54,39 @@ const page: ReleasePage = {
   ],
 };
 
+const live: Candidate = {
+  url: 'https://youtube/live',
+  title: 'Hung Up (Live)',
+  artist: 'Madonna',
+  cover: null,
+  duration: 300,
+};
+const found: PreviewLink = {
+  service: 'spotify',
+  url: null,
+  searchURL: 'https://spotify/search',
+  missing: false,
+  candidates: null,
+};
+const draft: Preview = {
+  ...song,
+  hue: 320,
+  links: [
+    found,
+    { ...found, service: 'apple', url: 'https://apple/1' },
+    {
+      ...found,
+      service: 'youtube',
+      url: 'https://youtube/1',
+      candidates: [
+        { ...live, url: 'https://youtube/1', title: 'Hung Up', duration: null },
+        live,
+      ],
+    },
+    { ...found, service: 'deezer', missing: true, candidates: [] },
+  ],
+};
+
 const source: ServiceLink = {
   service: 'spotify',
   url: 'https://spotify/1',
@@ -55,6 +95,7 @@ const source: ServiceLink = {
 const nothing: SearchResult = {
   match: null,
   source: null,
+  pasted: null,
   songs: [],
   albums: [],
 };
@@ -76,7 +117,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mockFetchSearch.mockResolvedValue({ ...nothing, songs: [song] });
   mockSharePage.mockResolvedValue({ shareId: 'k7Rmq6', page });
-  mockFetchPreview.mockResolvedValue(page);
+  mockFetchPreview.mockResolvedValue(draft);
   mockFetchPage.mockResolvedValue(page);
 });
 
@@ -100,6 +141,20 @@ describe('SearchPage', () => {
     expect(
       await screen.findByRole('link', { name: 'Spotify' }),
     ).toHaveAttribute('href', source.url);
+  });
+
+  it('offers a pasted link that Deezer does not have', async () => {
+    const pasted = { ...song, id: null, title: 'my cat' };
+    const result = { ...nothing, songs: [song], pasted, source };
+    mockFetchSearch.mockResolvedValue(result);
+    const user = userEvent.setup();
+    show('/?q=x');
+    await user.click(await screen.findByRole('link', { name: /my cat/ }));
+    expect(mockFetchPreview).toHaveBeenCalledExactlyOnceWith({
+      kind: 'song',
+      id: null,
+      source: source.url,
+    });
   });
 
   it('says when nothing is found', async () => {
@@ -133,11 +188,99 @@ afterEach(() => {
 describe('PreviewPage', () => {
   const url = `${window.location.origin}/k7Rmq6`;
 
-  const preview = async (link = 'https://open.spotify.com/track/1') => {
+  const preview = async () => {
     mockFetchSearch.mockResolvedValue({ ...nothing, match: song, source });
-    show(`/?q=${encodeURIComponent(link)}`);
-    return screen.findByRole('button', { name: 'Share' });
+    show('/?q=https%3A%2F%2Fopen.spotify.com%2Ftrack%2F1');
+    const button = await screen.findByRole('button', { name: 'Share' });
+    await waitFor(() => {
+      expect(button).toBeEnabled();
+    });
+    return button;
   };
+
+  const chosen = () => mockSharePage.mock.lastCall?.[0].links;
+
+  const openPicker = async (service: string) => {
+    const user = userEvent.setup();
+    const button = await preview();
+    const name = `Other results on ${service}`;
+    await user.click(screen.getByRole('button', { name }));
+    return { user, button, dialog: within(await screen.findByRole('dialog')) };
+  };
+
+  it('starts with every service, except where it is missing', async () => {
+    const user = userEvent.setup();
+    const button = await preview();
+    expect(screen.getByText('Not found')).toBeVisible();
+    await user.click(button);
+    expect(chosen()).toEqual([
+      { service: 'spotify', url: source.url },
+      { service: 'apple', url: 'https://apple/1' },
+      { service: 'youtube', url: 'https://youtube/1' },
+    ]);
+  });
+
+  it('leaves services out, and links to a search where asked', async () => {
+    const user = userEvent.setup();
+    const button = await preview();
+    const tick = async (name: string) =>
+      user.click(screen.getByRole('checkbox', { name: `Include ${name}` }));
+    await tick('Spotify');
+    await tick('Apple Music');
+    await tick('YouTube');
+    expect(button).toBeDisabled();
+    await tick('Deezer');
+    await user.click(button);
+    expect(chosen()).toEqual([{ service: 'deezer', url: null }]);
+  });
+
+  it('links to another version that was found', async () => {
+    const { user, button, dialog } = await openPicker('YouTube');
+    expect(dialog.getByText('Madonna · 5:00')).toBeVisible();
+    await user.click(dialog.getByRole('button', { name: /Live/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('link', { name: 'YouTube' })).toHaveAttribute(
+      'href',
+      live.url,
+    );
+    expect(mockFetchCandidates).not.toHaveBeenCalled();
+    await user.click(button);
+    expect(chosen()).toContainEqual({ service: 'youtube', url: live.url });
+  });
+
+  it('searches a service that was not searched yet', async () => {
+    mockFetchCandidates.mockResolvedValue([live]);
+    const { dialog } = await openPicker('Apple Music');
+    expect(await dialog.findByText('Hung Up (Live)')).toBeVisible();
+    expect(mockFetchCandidates).toHaveBeenCalledExactlyOnceWith({
+      service: 'apple',
+      kind: 'song',
+      title: 'Hung Up',
+      artist: 'Madonna',
+    });
+  });
+
+  it('takes a pasted link, but only to the same service', async () => {
+    const { user, dialog } = await openPicker('Deezer');
+    mockFetchLink.mockResolvedValueOnce({ ...live, service: 'youtube' });
+    await user.click(dialog.getByRole('textbox'));
+    await user.paste('https://youtube/live');
+    expect(
+      await dialog.findByText('That’s not music on Deezer.'),
+    ).toBeVisible();
+
+    const url = 'https://deezer/2';
+    mockFetchLink.mockResolvedValueOnce({ ...live, service: 'deezer', url });
+    await user.clear(dialog.getByRole('textbox'));
+    await user.paste(url);
+    expect(await screen.findByRole('link', { name: 'Deezer' })).toHaveAttribute(
+      'href',
+      url,
+    );
+    expect(
+      screen.getByRole('checkbox', { name: 'Include Deezer' }),
+    ).toBeChecked();
+  });
 
   it('creates a page only when it is shared, then becomes it', async () => {
     addShareMenu();
@@ -150,7 +293,8 @@ describe('PreviewPage', () => {
     expect(mockSharePage).toHaveBeenCalledExactlyOnceWith({
       kind: 'song',
       id: '1',
-      source: source.url,
+      source: null,
+      links: expect.any(Array),
     });
     expect(mockShare).toHaveBeenCalledExactlyOnceWith({ url });
 

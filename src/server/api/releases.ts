@@ -1,10 +1,15 @@
 import { zValidator } from '@hono/zod-validator';
 import { type Context, Hono } from 'hono';
+import { z } from 'zod';
 
 import { cache } from '@/server/cache';
-import { type MusicService } from '@/server/music';
+import { type FoundPreview, type MusicService } from '@/server/music';
 import {
-  type ReleaseKind,
+  candidateSchema,
+  candidatesQuerySchema,
+  linkDescriptionSchema,
+  linkQuerySchema,
+  previewSchema,
   releasePageSchema,
   searchQuerySchema,
   searchResultSchema,
@@ -33,24 +38,58 @@ export function createSearchRoutes(music: MusicService) {
 }
 
 /**
- * Creates the `/songs` and `/albums` routes, which preview a page before it is
- * shared.
+ * Creates the `/songs`, `/albums` and `/previews` routes, which preview a page
+ * before it is shared.
  *
  * @param music - The music service.
  */
 export function createPreviewRoutes(music: MusicService) {
-  const preview = async (c: Context, kind: ReleaseKind, id: string) => {
-    const { page, complete } = await music.getPreview(kind, id);
-    const body = releasePageSchema.parse(page);
+  const answer = (c: Context, { preview, complete }: FoundPreview) => {
+    const body = previewSchema.parse(preview);
     cache(c, complete ? 'day' : 'brief');
     return c.json(body, 200);
   };
   return new Hono()
     .get('/songs/:id{[0-9]+}', async (c) =>
-      preview(c, 'song', c.req.param('id')),
+      answer(c, await music.getPreview('song', c.req.param('id'))),
     )
     .get('/albums/:id{[0-9]+}', async (c) =>
-      preview(c, 'album', c.req.param('id')),
+      answer(c, await music.getPreview('album', c.req.param('id'))),
+    )
+    .get(
+      '/previews',
+      zValidator('query', linkQuerySchema, validationHook),
+      async (c) =>
+        answer(c, await music.getLinkPreview(c.req.valid('query').url)),
+    );
+}
+
+/**
+ * Creates the `/candidates` and `/links` routes, to choose a link by hand.
+ *
+ * @param music - The music service.
+ */
+export function createChoiceRoutes(music: MusicService) {
+  return new Hono()
+    .get(
+      '/candidates',
+      zValidator('query', candidatesQuerySchema, validationHook),
+      async (c) => {
+        const found = await music.getCandidates(c.req.valid('query'));
+        const body = z.array(candidateSchema).parse(found);
+        cache(c, 'day');
+        return c.json(body, 200);
+      },
+    )
+    .get(
+      '/links',
+      zValidator('query', linkQuerySchema, validationHook),
+      async (c) => {
+        const link = await music.getLink(c.req.valid('query').url);
+        const body = linkDescriptionSchema.parse(link);
+        cache(c, 'day');
+        return c.json(body, 200);
+      },
     );
 }
 
@@ -71,9 +110,9 @@ export function createPageRoutes(music: MusicService) {
     )
     .get('/:shareId', async (c) => {
       const shareId = c.req.param('shareId');
-      const { page, complete } = await music.getSharedPage(shareId);
+      const page = await music.getSharedPage(shareId);
       const body = releasePageSchema.parse(page);
-      cache(c, complete ? 'stable' : 'brief');
+      cache(c, 'stable');
       return c.json(body, 200);
     });
 }

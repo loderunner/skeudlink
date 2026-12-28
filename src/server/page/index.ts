@@ -3,7 +3,7 @@ import { type Context, Hono } from 'hono';
 import { cache } from '@/server/cache';
 import { NotFoundError } from '@/server/errors';
 import { type MusicService } from '@/server/music';
-import { type Release } from '@/shared/api';
+import { type ReleasePage, SERVICE_NAMES } from '@/shared/api';
 
 /** What the pages need. */
 export type PageDeps = {
@@ -11,6 +11,8 @@ export type PageDeps = {
   music: MusicService;
   /** The built `index.html`. */
   html: string;
+  /** Where the site is, such as `https://skeud.link`, if known. */
+  origin: string | undefined;
   /** Called once with failures. The page is still served, without a preview. */
   onUnexpectedError: (error: unknown) => void;
 };
@@ -24,19 +26,49 @@ const escape = (text: string) =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 
-const writePreview = ({ kind, title, artist, cover }: Release) => {
-  const name = escape(title);
-  const by = escape(artist);
-  const image =
-    cover === null
-      ? ''
-      : `<meta property="og:image" content="${escape(cover)}" />`;
-  return `<title>${name} · ${by}</title>
-    <meta property="og:type" content="music.${kind}" />
-    <meta property="og:title" content="${name}" />
-    <meta property="og:description" content="${by}" />
-    ${image}
-    <meta name="twitter:card" content="summary" />`;
+const meta = (attribute: 'name' | 'property', name: string, content: string) =>
+  `<meta ${attribute}="${name}" content="${escape(content)}" />`;
+
+const writePreview = (page: ReleasePage, url: string | undefined) => {
+  const { kind, title, artist, cover, links } = page;
+  // Some apps show the title only.
+  const name = `${title} · ${artist}`;
+  const services = links.map(({ service }) => SERVICE_NAMES[service]);
+  const list = new Intl.ListFormat('en').format(services);
+  const description = `${kind === 'song' ? 'Song' : 'Album'} on ${list}`;
+  const tags = [
+    `<title>${escape(name)}</title>`,
+    meta('name', 'description', description),
+    meta('property', 'og:site_name', 'Skeud.link'),
+    meta('property', 'og:type', `music.${kind}`),
+    meta('property', 'og:title', name),
+    meta('property', 'og:description', description),
+    meta('name', 'twitter:card', 'summary'),
+    meta('name', 'twitter:title', name),
+    meta('name', 'twitter:description', description),
+  ];
+  if (url !== undefined) {
+    tags.push(meta('property', 'og:url', url));
+  }
+  if (cover !== null) {
+    const alt = `Cover of ${title}`;
+    tags.push(
+      meta('property', 'og:image', cover),
+      meta('property', 'og:image:alt', alt),
+      meta('name', 'twitter:image', cover),
+      meta('name', 'twitter:image:alt', alt),
+    );
+    // Without a size, Facebook leaves the image out the first time. Deezer's
+    // covers have theirs in their address.
+    const size = /\/(\d+)x(\d+)-/.exec(cover);
+    if (size !== null) {
+      tags.push(
+        meta('property', 'og:image:width', size[1]),
+        meta('property', 'og:image:height', size[2]),
+      );
+    }
+  }
+  return tags.join('\n    ');
 };
 
 /**
@@ -46,12 +78,18 @@ const writePreview = ({ kind, title, artist, cover }: Release) => {
  *
  * @param deps - The music service and the HTML.
  */
-export function createPages({ music, html, onUnexpectedError }: PageDeps) {
+export function createPages({
+  music,
+  html,
+  origin,
+  onUnexpectedError,
+}: PageDeps) {
   const answer = async (c: Context, shareId: string) => {
     try {
-      const release = await music.getSharedRelease(shareId);
+      const page = await music.getSharedPage(shareId);
+      const url = origin === undefined ? undefined : `${origin}/${shareId}`;
       cache(c, 'stable');
-      return c.html(html.replace(PREVIEW, () => writePreview(release)));
+      return c.html(html.replace(PREVIEW, () => writePreview(page, url)));
     } catch (error) {
       if (error instanceof NotFoundError) {
         return c.html(html, 404);

@@ -25,10 +25,16 @@ export type ShareButtonProps = {
   onShare: () => Promise<ShareOutcome | null>;
   /** How sharing ended just before the button appeared, if it did. */
   initialOutcome?: ShareOutcome;
+  /** Whether there is nothing to share yet. */
+  disabled?: boolean;
 };
 
 /** The button that shares a page, and says how it went. */
-export function ShareButton({ onShare, initialOutcome }: ShareButtonProps) {
+export function ShareButton({
+  onShare,
+  initialOutcome,
+  disabled = false,
+}: ShareButtonProps) {
   const [outcome, setOutcome] = useState<ShareOutcome>(initialOutcome);
   const [sharing, setSharing] = useState(false);
 
@@ -54,7 +60,11 @@ export function ShareButton({ onShare, initialOutcome }: ShareButtonProps) {
     ShareIcon = CircleNotchIcon;
   }
   return (
-    <Button onClick={start} disabled={sharing}>
+    <Button
+      onClick={start}
+      className={disabled ? 'opacity-40' : ''}
+      disabled={sharing || disabled}
+    >
       <ShareIcon
         weight="bold"
         aria-hidden="true"

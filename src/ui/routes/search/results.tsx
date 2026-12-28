@@ -1,22 +1,25 @@
 import { Link } from 'react-router';
 
-import { type Release, type SearchResult } from '@/shared/api';
+import {
+  type Release,
+  type SearchResult,
+  type ServiceLink,
+} from '@/shared/api';
 import { Cover } from '@/ui/components/cover';
 import { Record } from '@/ui/components/record';
-import { type PreviewState } from '@/ui/routes/release/preview-state';
-
-const state = (release: Release): PreviewState => ({ release, source: null });
+import { startPreview } from '@/ui/routes/release/preview-state';
 
 type ItemProps = {
   release: Release;
+  source?: ServiceLink | null;
 };
 
-function Song({ release }: ItemProps) {
+function Song({ release, source = null }: ItemProps) {
   const { title, artist, cover } = release;
   return (
     <Link
       to="/new"
-      state={state(release)}
+      state={startPreview(release, source)}
       className="flex items-center gap-4 rounded-2xl p-2 transition-colors hover:bg-card"
     >
       <Cover src={cover} className="size-15 shrink-0" />
@@ -33,7 +36,11 @@ function Song({ release }: ItemProps) {
 function Album({ release }: ItemProps) {
   const { title, artist, cover } = release;
   return (
-    <Link to="/new" state={state(release)} className="group block w-36">
+    <Link
+      to="/new"
+      state={startPreview(release, null)}
+      className="group block w-36"
+    >
       <span className="relative block">
         <Record className="absolute inset-y-1 right-0 transition-transform duration-500 group-hover:translate-x-2 group-hover:rotate-90" />
         <Cover src={cover} className="relative w-31" />
@@ -52,10 +59,16 @@ export type ResultsProps = {
   result: SearchResult;
 };
 
-/** Albums, which have a record sticking out, then songs. */
-export function Results({ result: { songs, albums } }: ResultsProps) {
+/** The pasted link itself, albums with a record sticking out, then songs. */
+export function Results({ result }: ResultsProps) {
+  const { source, pasted, songs, albums } = result;
   return (
     <div className="flex flex-col gap-6">
+      {pasted !== null && (
+        <div className="-mx-2">
+          <Song release={pasted} source={source} />
+        </div>
+      )}
       {albums.length > 0 && (
         <ul
           aria-label="Albums"

@@ -1,8 +1,9 @@
 # Skeud.link
 
 [skeud.link](https://skeud.link): one link for a song or an album, on every
-music service. Type a title or paste a link from Spotify, Apple Music, YouTube
-or Deezer, and share the page you get.
+music service. Type a title or paste a link from Spotify, Apple Music, YouTube,
+Deezer, SoundCloud or Bandcamp, choose what each service opens, and share the
+page you get.
 
 **Share** creates the page, at a short address such as `skeud.link/k7Rmq6`. Each
 share gets its own address, and its links never change.
@@ -31,6 +32,9 @@ cache.
 
 [apple]: https://developer.apple.com/account/resources/authkeys/list
 [youtube]: https://console.cloud.google.com/apis/library/youtube.googleapis.com
+
+SoundCloud and Bandcamp links open a search, unless someone pastes the right
+link: SoundCloud's API is for paying artists, and Bandcamp has none.
 
 Spotify needs no key: its links come from
 [ListenBrainz](https://labs.api.listenbrainz.org), a free and open service.

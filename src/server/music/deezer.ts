@@ -1,10 +1,15 @@
 import { z } from 'zod';
 
 import { NotFoundError, UpstreamError } from '@/server/errors';
-import { type ReleaseKind } from '@/shared/api';
+import { type Candidate, type ReleaseKind } from '@/shared/api';
 
 import { requestJSON } from './http';
-import { type ReleaseDetails } from './streaming-service';
+import { findMatch, searchText } from './matching';
+import {
+  type ReleaseDetails,
+  type StreamingService,
+  summarize,
+} from './streaming-service';
 
 const API = 'https://api.deezer.com';
 const NOT_FOUND = 800;
@@ -121,5 +126,48 @@ export function createDeezer(): Catalog {
       kind === 'song'
         ? fromTrack(await query(`/track/${id}`, trackSchema), 'cover_xl')
         : fromAlbum(await query(`/album/${id}`, albumSchema), 'cover_xl'),
+  };
+}
+
+const toURL = (kind: ReleaseKind, id: string) =>
+  `https://www.deezer.com/${kind === 'song' ? 'track' : 'album'}/${id}`;
+
+/**
+ * Creates the Deezer client. Most releases come from its catalog, so finding
+ * them again is easy.
+ *
+ * @param catalog - Deezer's catalog.
+ */
+export function createDeezerLinks(catalog: Catalog): StreamingService {
+  const search = async (
+    kind: ReleaseKind,
+    text: string,
+  ): Promise<Candidate[]> => {
+    const found = await catalog.search(kind, text);
+    return found.map(({ id, title, artist, cover, duration }) => ({
+      url: toURL(kind, id ?? ''),
+      title,
+      artist,
+      cover,
+      duration,
+    }));
+  };
+  return {
+    describe: async ({ kind, id }) => {
+      const release = await catalog.get(kind, id);
+      return { clues: [release], cover: release.cover };
+    },
+    find: async (release) => {
+      const { kind, id } = release;
+      if (id !== null) {
+        return { url: toURL(kind, id), candidates: null, missing: false };
+      }
+      const candidates = await search(kind, searchText(release));
+      return summarize(candidates, findMatch(candidates, release)?.url);
+    },
+    search: async ({ kind, title, artist }) =>
+      search(kind, searchText({ title, artist, duration: null })),
+    searchURL: (text) =>
+      `https://www.deezer.com/search/${encodeURIComponent(text)}`,
   };
 }

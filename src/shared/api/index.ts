@@ -6,6 +6,17 @@ export {
   problemSchema,
 } from './problems';
 export {
+  type Candidate,
+  type CandidatesQuery,
+  candidatesQuerySchema,
+  type ChosenLink,
+  type LinkDescription,
+  linkDescriptionSchema,
+  type LinkQuery,
+  linkQuerySchema,
+  type Preview,
+  type PreviewLink,
+  previewSchema,
   QUERY_LIMIT,
   type Release,
   RELEASE_KINDS,
@@ -18,6 +29,7 @@ export {
   type SearchResult,
   searchResultSchema,
   type Service,
+  SERVICE_NAMES,
   type ServiceLink,
   serviceLinkSchema,
   SERVICES,
@@ -25,4 +37,5 @@ export {
   sharedPageSchema,
   type ShareRequest,
   shareRequestSchema,
+  candidateSchema,
 } from './releases';

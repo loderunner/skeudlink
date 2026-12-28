@@ -1,14 +1,13 @@
 import { type ReactNode, useEffect } from 'react';
 import { Link } from 'react-router';
 
-import { type Release, type ReleasePage } from '@/shared/api';
+import { type Release } from '@/shared/api';
 import { ApiError } from '@/ui/api';
 import { Button } from '@/ui/components/button';
 import { Cover } from '@/ui/components/cover';
 import { Message } from '@/ui/components/message';
 import { Record } from '@/ui/components/record';
 
-import { ServiceLinks } from './service-links';
 import { useHue } from './use-hue';
 
 type FailureProps = {
@@ -48,25 +47,31 @@ function Sleeve({ cover, loading }: SleeveProps) {
 export type ReleaseViewProps = {
   /** What is known of the release. */
   release: Release | undefined;
-  /** The whole page. `undefined` while it loads. */
-  page: ReleasePage | undefined;
+  /** Hue of the page. `undefined` while it loads, `null` for gray. */
+  hue: number | null | undefined;
+  /** Whether the links are on their way. */
+  loading: boolean;
   /** Why the page can't be shown, if so. */
   error: unknown;
   /** Loads the page again. */
   onRetry: () => void;
   /** The share button. */
+  action: ReactNode;
+  /** The links. */
   children: ReactNode;
 };
 
 /** A release, and where to listen to it. */
 export function ReleaseView({
   release,
-  page,
+  hue,
+  loading,
   error,
   onRetry,
+  action,
   children,
 }: ReleaseViewProps) {
-  useHue(page?.hue);
+  useHue(hue);
 
   useEffect(() => {
     if (release !== undefined) {
@@ -79,13 +84,13 @@ export function ReleaseView({
     <Failure error={error} onRetry={onRetry} />
   ) : (
     <main className="mt-5 grid gap-6 md:mt-[12dvh] md:grid-cols-2 md:items-center md:gap-14">
-      <Sleeve cover={release?.cover} loading={page === undefined} />
+      <Sleeve cover={release?.cover} loading={loading} />
       <div>
         <h1 className="text-4xl leading-[1.05] font-bold tracking-tight text-balance wrap-break-word">
           {release?.title}
         </h1>
         <p className="mt-1.5 mb-6 text-xl text-soft">{release?.artist}</p>
-        <ServiceLinks links={page?.links} />
+        {children}
       </div>
     </main>
   );
@@ -100,7 +105,7 @@ export function ReleaseView({
         >
           <Record className="size-12" />
         </Link>
-        {!failed && children}
+        {!failed && action}
       </header>
       {content}
     </div>

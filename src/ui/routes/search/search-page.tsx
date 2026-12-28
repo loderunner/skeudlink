@@ -6,7 +6,7 @@ import { type SearchResult } from '@/shared/api';
 import { fetchSearch } from '@/ui/api';
 import { Button } from '@/ui/components/button';
 import { Message } from '@/ui/components/message';
-import { type PreviewState } from '@/ui/routes/release/preview-state';
+import { startPreview } from '@/ui/routes/release/preview-state';
 
 import { Results } from './results';
 import { SearchForm } from './search-form';
@@ -54,10 +54,7 @@ export function SearchPage() {
   }, []);
 
   if (match !== null) {
-    const state: PreviewState = {
-      release: match,
-      source: data?.source ?? null,
-    };
+    const state = startPreview(match, data?.source ?? null);
     return <Navigate to="/new" state={state} replace />;
   }
   return (

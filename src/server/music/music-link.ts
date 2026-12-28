@@ -6,8 +6,10 @@ export type MusicLink = {
   service: Service;
   /** Whether it is a song or an album. */
   kind: ReleaseKind;
-  /** The service's ID. */
+  /** The service's ID, or its path where there is none. */
   id: string;
+  /** Its address, without tracking. */
+  url: string;
   /** Apple Music's two-letter country. */
   country?: string;
 };
@@ -18,16 +20,42 @@ const SHORT_HOSTS = [
   'deezer.page.link',
   'spotify.link',
   'spotify.app.link',
+  'on.soundcloud.com',
 ];
 
 const KINDS: Record<string, ReleaseKind> = { track: 'song', album: 'album' };
 
-const parsePath = (service: Service, path: string): MusicLink | undefined => {
+const parsePath = (
+  service: Service,
+  site: string,
+  path: string,
+): MusicLink | undefined => {
   const match = /\/(track|album)\/([A-Za-z0-9]+)/.exec(path);
   return match === null
     ? undefined
-    : { service, kind: KINDS[match[1]], id: match[2] };
+    : {
+        service,
+        kind: KINDS[match[1]],
+        id: match[2],
+        url: `${site}/${match[1]}/${match[2]}`,
+      };
 };
+
+/**
+ * Moves an Apple Music address to the host that sends visitors to the store of
+ * their own country. It must still name a country where the release exists.
+ *
+ * @param address - Address of a song or an album.
+ */
+export function localizeAppleURL(address: string): string {
+  const { pathname, searchParams } = new URL(address);
+  const url = new URL(pathname, 'https://geo.music.apple.com');
+  const song = searchParams.get('i');
+  if (song !== null) {
+    url.searchParams.set('i', song);
+  }
+  return url.href;
+}
 
 const parseApple = (url: URL): MusicLink | undefined => {
   const match =
@@ -38,12 +66,13 @@ const parseApple = (url: URL): MusicLink | undefined => {
     return undefined;
   }
   const country = match.at(1) ?? 'us';
+  const address = localizeAppleURL(url.href);
   const song = url.searchParams.get('i');
   if (song !== null && /^\d+$/.test(song)) {
-    return { service: 'apple', kind: 'song', id: song, country };
+    return { service: 'apple', kind: 'song', id: song, url: address, country };
   }
   const kind = match[2] === 'song' ? 'song' : 'album';
-  return { service: 'apple', kind, id: match[3], country };
+  return { service: 'apple', kind, id: match[3], url: address, country };
 };
 
 const parseYouTube = (url: URL): MusicLink | undefined => {
@@ -53,12 +82,63 @@ const parseYouTube = (url: URL): MusicLink | undefined => {
       ? url.pathname.slice(1)
       : (url.searchParams.get('v') ?? path?.at(1));
   if (video !== undefined && /^[\w-]{11}$/.test(video)) {
-    return { service: 'youtube', kind: 'song', id: video };
+    const address = `https://www.youtube.com/watch?v=${video}`;
+    return { service: 'youtube', kind: 'song', id: video, url: address };
   }
   const list = url.searchParams.get('list');
   return list !== null && /^[\w-]+$/.test(list)
-    ? { service: 'youtube', kind: 'album', id: list }
+    ? {
+        service: 'youtube',
+        kind: 'album',
+        id: list,
+        url: `https://www.youtube.com/playlist?list=${list}`,
+      }
     : undefined;
+};
+
+// Tabs of a profile, which look like songs.
+const SOUNDCLOUD_TABS = [
+  'sets',
+  'tracks',
+  'albums',
+  'popular-tracks',
+  'likes',
+  'reposts',
+  'comments',
+  'followers',
+  'following',
+];
+
+const parseSoundCloud = (url: URL): MusicLink | undefined => {
+  const match = /^\/([\w-]+)\/(sets\/)?([\w-]+)\/?$/.exec(url.pathname);
+  if (match === null) {
+    return undefined;
+  }
+  const [, user, set = '', name] = match;
+  if (set === '' && SOUNDCLOUD_TABS.includes(name)) {
+    return undefined;
+  }
+  const id = `${user}/${set}${name}`;
+  return {
+    service: 'soundcloud',
+    kind: set === '' ? 'song' : 'album',
+    id,
+    url: `https://soundcloud.com/${id}`,
+  };
+};
+
+const parseBandcamp = (url: URL): MusicLink | undefined => {
+  const match = /^\/(track|album)\/([\w-]+)\/?$/.exec(url.pathname);
+  if (match === null) {
+    return undefined;
+  }
+  const id = `${url.hostname}/${match[1]}/${match[2]}`;
+  return {
+    service: 'bandcamp',
+    kind: KINDS[match[1]],
+    id,
+    url: `https://${id}`,
+  };
 };
 
 /**
@@ -88,13 +168,17 @@ export function findURL(text: string): URL | undefined {
  * @returns `undefined` when it isn't a song or an album on a known service.
  */
 export function parseMusicLink(url: URL): MusicLink | undefined {
+  // Each artist has a subdomain.
+  if (/^[a-z0-9-]+\.bandcamp\.com$/.test(url.hostname)) {
+    return parseBandcamp(url);
+  }
   switch (url.hostname) {
     case 'open.spotify.com':
     case 'play.spotify.com':
-      return parsePath('spotify', url.pathname);
+      return parsePath('spotify', 'https://open.spotify.com', url.pathname);
     case 'deezer.com':
     case 'www.deezer.com':
-      return parsePath('deezer', url.pathname);
+      return parsePath('deezer', 'https://www.deezer.com', url.pathname);
     case 'music.apple.com':
     case 'geo.music.apple.com':
     case 'itunes.apple.com':
@@ -105,6 +189,10 @@ export function parseMusicLink(url: URL): MusicLink | undefined {
     case 'm.youtube.com':
     case 'music.youtube.com':
       return parseYouTube(url);
+    case 'soundcloud.com':
+    case 'www.soundcloud.com':
+    case 'm.soundcloud.com':
+      return parseSoundCloud(url);
     default:
       return undefined;
   }

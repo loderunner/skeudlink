@@ -15,6 +15,7 @@ const songSchema = z.object({
   artistName: z.string(),
   trackTimeMillis: z.number().optional(),
   trackViewUrl: z.string(),
+  artworkUrl100: z.string().optional(),
 });
 
 const albumSchema = z.object({
@@ -22,9 +23,14 @@ const albumSchema = z.object({
   collectionName: z.string(),
   artistName: z.string(),
   collectionViewUrl: z.string(),
+  artworkUrl100: z.string().optional(),
 });
 
 const responseSchema = z.object({ results: z.array(z.unknown()) });
+
+// Apple resizes covers to the size in their address.
+const enlarge = (cover: string | undefined) =>
+  cover?.replace('100x100', '600x600') ?? null;
 
 const toRelease = (result: unknown): AppleRelease[] => {
   const song = songSchema.safeParse(result);
@@ -36,6 +42,7 @@ const toRelease = (result: unknown): AppleRelease[] => {
         artist: artistName,
         duration: trackTimeMillis === undefined ? null : trackTimeMillis / 1000,
         url: trackViewUrl,
+        cover: enlarge(song.data.artworkUrl100),
       },
     ];
   }
@@ -48,6 +55,7 @@ const toRelease = (result: unknown): AppleRelease[] => {
         artist: artistName,
         duration: null,
         url: collectionViewUrl,
+        cover: enlarge(album.data.artworkUrl100),
       },
     ];
   }

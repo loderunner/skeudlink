@@ -1,0 +1,111 @@
+import { CheckIcon, SwapIcon } from '@phosphor-icons/react';
+import { useState } from 'react';
+
+import {
+  type Preview,
+  type PreviewLink,
+  type Service,
+  SERVICE_NAMES,
+} from '@/shared/api';
+
+import { LinkPicker } from './link-picker';
+import { applyEdit, type Edit, type Edits } from './preview-state';
+import { ServiceRow } from './service-row';
+
+type ChoiceProps = {
+  link: PreviewLink;
+  edit: Edit | undefined;
+  onEdit: (edit: Edit) => void;
+  onOpen: () => void;
+};
+
+function Choice({ link, edit, onEdit, onOpen }: ChoiceProps) {
+  const edited = applyEdit(link, edit);
+  const { service, enabled, missing } = edited;
+  const name = SERVICE_NAMES[service];
+  return (
+    <li className="flex items-center gap-2">
+      <label className="group/tick -ml-2 grid size-11 shrink-0 cursor-pointer place-items-center">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(event) =>
+            onEdit({ ...edit, enabled: event.target.checked })
+          }
+          aria-label={`Include ${name}`}
+          className="peer sr-only"
+        />
+        <span className="grid size-7 place-items-center rounded-full inset-ring-3 inset-ring-ink transition peer-checked:bg-ink peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ink">
+          {enabled && (
+            <CheckIcon
+              weight="bold"
+              aria-hidden="true"
+              className="size-4 text-page"
+            />
+          )}
+        </span>
+      </label>
+      <ServiceRow service={service} link={edited} faded={!enabled}>
+        {missing && (
+          <span className="block text-sm/tight text-soft">Not found</span>
+        )}
+      </ServiceRow>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Other results on ${name}`}
+        className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full transition-transform hover:scale-110 active:scale-90"
+      >
+        <SwapIcon weight="bold" aria-hidden="true" className="size-6" />
+      </button>
+    </li>
+  );
+}
+
+/** Props of `ServiceChoices`. */
+export type ServiceChoicesProps = {
+  /** What was found. */
+  preview: Preview;
+  /** What was changed since. */
+  edits: Edits;
+  /** Called with what is changed about a service. */
+  onEdit: (service: Service, edit: Edit) => void;
+};
+
+/** The services to put on the page, and what each one opens. */
+export function ServiceChoices({
+  preview,
+  edits,
+  onEdit,
+}: ServiceChoicesProps) {
+  const [open, setOpen] = useState<Service | null>(null);
+  const { links } = preview;
+  const link = links.find(({ service }) => service === open);
+  return (
+    <>
+      <ul className="flex flex-col gap-2.5">
+        {links.map((item) => (
+          <Choice
+            key={item.service}
+            link={item}
+            edit={edits[item.service]}
+            onEdit={(edit) => onEdit(item.service, edit)}
+            onOpen={() => setOpen(item.service)}
+          />
+        ))}
+      </ul>
+      {link !== undefined && (
+        <LinkPicker
+          release={preview}
+          link={link}
+          chosen={applyEdit(link, edits[link.service])}
+          onClose={() => setOpen(null)}
+          onChoose={(url) => {
+            onEdit(link.service, { url, enabled: true });
+            setOpen(null);
+          }}
+        />
+      )}
+    </>
+  );
+}

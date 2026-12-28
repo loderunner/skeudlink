@@ -60,10 +60,10 @@ export function findHue(jpeg: Uint8Array): number | null {
 /**
  * Downloads a cover and finds its hue.
  *
- * @param cover - Address of a cover on Deezer.
+ * @param cover - Address of a JPEG cover.
  */
 export async function fetchCoverHue(cover: string): Promise<number | null> {
-  // Deezer resizes covers to the size in their address.
+  // Smaller is faster. Deezer resizes covers to the size in their address.
   const response = await request(cover.replace(/\/\d+x\d+-/, '/56x56-'));
   return findHue(new Uint8Array(await response.arrayBuffer()));
 }

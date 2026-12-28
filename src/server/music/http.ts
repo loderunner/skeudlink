@@ -1,6 +1,6 @@
 import { type z } from 'zod';
 
-import { UpstreamError } from '@/server/errors';
+import { NotFoundError, UpstreamError } from '@/server/errors';
 
 const TIMEOUT = 6000;
 
@@ -55,4 +55,24 @@ export async function requestJSON<T>(
     );
   }
   return result.data;
+}
+
+/**
+ * Turns the statuses that mean "this link leads nowhere" into a
+ * `NotFoundError`. Some services answer 400 rather than 404.
+ *
+ * @param response - What reads the link.
+ */
+export async function unlessMissing<T>(response: Promise<T>): Promise<T> {
+  try {
+    return await response;
+  } catch (error) {
+    if (
+      error instanceof UpstreamError &&
+      (error.status === 404 || error.status === 400)
+    ) {
+      throw new NotFoundError('The link leads nowhere', { cause: error });
+    }
+    throw error;
+  }
 }
