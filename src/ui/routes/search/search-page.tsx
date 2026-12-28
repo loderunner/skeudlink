@@ -1,0 +1,77 @@
+import { useEffect } from 'react';
+import { Navigate, useSearchParams } from 'react-router';
+import useSWR from 'swr';
+
+import { type SearchResult } from '@/shared/api';
+import { fetchSearch } from '@/ui/api';
+import { Button } from '@/ui/components/button';
+import { Message } from '@/ui/components/message';
+
+import { Results } from './results';
+import { SearchForm } from './search-form';
+
+type OutcomeProps = {
+  result: SearchResult | undefined;
+  failed: boolean;
+  onRetry: () => void;
+};
+
+function Outcome({ result, failed, onRetry }: OutcomeProps) {
+  if (failed) {
+    return (
+      <Message>
+        That didn’t work.
+        <Button onClick={onRetry}>Try again</Button>
+      </Message>
+    );
+  }
+  if (result === undefined) {
+    return null;
+  }
+  if (result.songs.length === 0 && result.albums.length === 0) {
+    return <Message>Nothing found.</Message>;
+  }
+  return <Results result={result} />;
+}
+
+/**
+ * The search field, and its results once `?q=` is set. A link to a release goes
+ * straight to its page.
+ */
+export function SearchPage() {
+  const [params, setParams] = useSearchParams();
+  const query = params.get('q')?.trim() ?? '';
+  const { data, error, isValidating, mutate } = useSWR<SearchResult, unknown>(
+    query === '' ? null : ['search', query],
+    async () => fetchSearch(query),
+    { shouldRetryOnError: false, revalidateIfStale: false },
+  );
+  const match = data?.match ?? null;
+
+  useEffect(() => {
+    document.title = 'Skeud';
+  }, []);
+
+  if (match !== null) {
+    return <Navigate to={`/${match.kind}/${match.id}`} state={match} replace />;
+  }
+  return (
+    <main
+      className={`mx-auto max-w-2xl px-5 pb-12 transition-[padding] duration-500 ${query === '' ? 'pt-[40dvh]' : 'pt-6 sm:pt-10'}`}
+    >
+      <SearchForm
+        key={query}
+        query={query}
+        loading={isValidating}
+        onSearch={(q) => setParams({ q })}
+      />
+      <div className="mt-9">
+        <Outcome
+          result={data}
+          failed={error !== undefined && !isValidating}
+          onRetry={() => void mutate()}
+        />
+      </div>
+    </main>
+  );
+}

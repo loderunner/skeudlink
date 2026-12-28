@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Shown when the address is shared, e.g. on WhatsApp. `src/server/page/`
+         replaces it on the pages of songs and albums, and `vite.config.ts`
+         replaces %SITE_ORIGIN%: previews need the image's full address. -->
+    <!-- preview -->
+    <title>Skeud</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Skeud" />
+    <meta property="og:image" content="%SITE_ORIGIN%/share.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- /preview -->
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

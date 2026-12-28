@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Gabarito Variable', ui-rounded, system-ui, sans-serif;
+
+  --animate-spin-record: spin 1.8s linear infinite;
+  --animate-slide-out: slide-out 0.9s cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+
+  @keyframes slide-out {
+    from {
+      transform: translateX(-34%) rotate(-140deg);
+    }
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-label: var(--label);
+}
+
+/* Every color comes from one hue. A release's page sets `--hue` to its cover's,
+   and `--vivid` to 0 when the cover is gray. */
+:root {
+  color-scheme: light dark;
+  --hue: 95;
+  --vivid: 1;
+  --page: light-dark(
+    oklch(0.9 calc(0.125 * var(--vivid)) var(--hue)),
+    oklch(0.27 calc(0.05 * var(--vivid)) var(--hue))
+  );
+  --card: light-dark(
+    oklch(0.985 calc(0.012 * var(--vivid)) var(--hue)),
+    oklch(0.36 calc(0.055 * var(--vivid)) var(--hue))
+  );
+  --ink: light-dark(
+    oklch(0.24 calc(0.035 * var(--vivid)) var(--hue)),
+    oklch(0.96 calc(0.02 * var(--vivid)) var(--hue))
+  );
+  --soft: light-dark(
+    oklch(0.42 calc(0.06 * var(--vivid)) var(--hue)),
+    oklch(0.82 calc(0.05 * var(--vivid)) var(--hue))
+  );
+  --label: oklch(0.69 calc(0.18 * var(--vivid)) calc(var(--hue) - 57));
+}
+
+@layer base {
+  html {
+    background: var(--page);
+    transition: background-color 0.6s;
+  }
+
+  body {
+    min-height: 100dvh;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0s;
+      transition-duration: 0s;
+    }
+  }
+}
+
+/* A record: light reflections over grooves, around a colored label. */
+@utility record {
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle,
+      var(--page) 0 4%,
+      var(--label) 4.5% 33%,
+      transparent 33.5%
+    ),
+    conic-gradient(
+      from 20deg,
+      transparent 0 8%,
+      rgb(255 255 255 / 0.22) 14%,
+      transparent 20% 58%,
+      rgb(255 255 255 / 0.22) 64%,
+      transparent 70%
+    ),
+    repeating-radial-gradient(circle, #1d1a15 0 2px, #2e2a23 2.5px 3px);
+}
