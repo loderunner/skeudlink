@@ -1,7 +1,12 @@
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createMusicFromEnv, type MusicEnv } from '@/server/music';
 import { createPages } from '@/server/page';
+import { createFileStore } from '@/server/saved-pages';
 import {
   PROBLEM_TYPES,
   problemSchema,
@@ -56,6 +61,8 @@ const player = {
   },
 };
 
+const nothing = { match: null, source: null, songs: [], albums: [] };
+
 type Answers = Record<string, unknown>;
 
 const answers: Answers = {
@@ -76,6 +83,8 @@ const env: MusicEnv = {
 describe('the site', () => {
   const mockFetch = vi.fn<typeof fetch>();
   const mockOnUnexpectedError = vi.fn();
+  const mockPurge = vi.fn<(tag: string) => Promise<void>>();
+  let directory: string;
 
   /** Answers requests by host and path. Anything else fails. */
   const serve = (extra: Answers = {}) => {
@@ -90,11 +99,25 @@ describe('the site', () => {
     });
   };
 
-  const get = async (path: string, variables: MusicEnv = {}) =>
+  const createMusic = (variables: MusicEnv = {}) =>
+    createMusicFromEnv(variables, createFileStore(directory));
+
+  const createAPI = (variables: MusicEnv = {}) =>
     createApiV1({
-      music: createMusicFromEnv(variables),
+      music: createMusic(variables),
+      purge: mockPurge,
       onUnexpectedError: mockOnUnexpectedError,
-    }).request(`/api/v1${path}`);
+    });
+
+  const get = async (path: string, variables: MusicEnv = {}) =>
+    createAPI(variables).request(`/api/v1${path}`);
+
+  const save = async (path: string, source: string | null = null) =>
+    createAPI().request(`/api/v1${path}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ source }),
+    });
 
   const search = async (q: string) => {
     const response = await get(
@@ -103,15 +126,17 @@ describe('the site', () => {
     return searchResultSchema.parse(await response.json());
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetAllMocks();
+    directory = await mkdtemp(join(tmpdir(), 'skeudlink-'));
     vi.stubGlobal('fetch', mockFetch);
     vi.spyOn(console, 'warn').mockReturnValue(undefined);
     serve();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllGlobals();
+    await rm(directory, { recursive: true });
   });
 
   describe('GET /search', () => {
@@ -139,7 +164,7 @@ describe('the site', () => {
       const html = `<script id="__NEXT_DATA__">${JSON.stringify(missing)}</script>`;
       serve({ 'open.spotify.com/embed/track/abc': new Response(html) });
       const result = await search('https://open.spotify.com/track/abc');
-      expect(result).toEqual({ match: null, songs: [], albums: [] });
+      expect(result).toEqual(nothing);
     });
 
     it('opens an Apple Music link', async () => {
@@ -180,7 +205,7 @@ describe('the site', () => {
 
       mockFetch.mockClear();
       const bad = await search('https://link.deezer.com/s/bad');
-      expect(bad).toEqual({ match: null, songs: [], albums: [] });
+      expect(bad).toEqual(nothing);
       expect(mockFetch).toHaveBeenCalledOnce();
     });
 
@@ -267,9 +292,7 @@ describe('the site', () => {
       const incomplete = await get('/albums/2', env);
       expect(incomplete.headers.get('cache-control')).toContain('s-maxage=300');
       const complete = await get('/albums/2');
-      expect(complete.headers.get('cache-control')).toContain(
-        's-maxage=2592000',
-      );
+      expect(complete.headers.get('cache-control')).toContain('s-maxage=86400');
     });
 
     it('answers 404 to an unknown ID', async () => {
@@ -280,13 +303,131 @@ describe('the site', () => {
     });
   });
 
+  describe('PUT /songs/:id', () => {
+    const video = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    const madonna = {
+      'www.youtube.com/oembed': {
+        title: 'Madonna - Hung Up <3 (Official Video)',
+        author_name: 'Madonna',
+      },
+    };
+
+    const read = async (response: Response) => {
+      expect(response.status).toBe(200);
+      return releasePageSchema.parse(await response.json());
+    };
+    const find = async (response: Response, service: string) =>
+      (await read(response)).links.find((link) => link.service === service);
+
+    it('stores nothing until a page is saved', async () => {
+      await search('hung up');
+      expect((await read(await get('/songs/1'))).saved).toBe(false);
+      expect(await readdir(directory)).toEqual([]);
+
+      expect((await read(await save('/songs/1'))).saved).toBe(true);
+      expect(await readdir(join(directory, 'song'))).toEqual(['1.json']);
+      expect(mockPurge).toHaveBeenCalledExactlyOnceWith('song-1');
+    });
+
+    it('keeps the link that led to the page', async () => {
+      serve(madonna);
+      const { source } = await search('https://youtu.be/dQw4w9WgXcQ?si=me');
+      expect(source).toEqual({ service: 'youtube', url: video, exact: true });
+
+      await save('/songs/1', video);
+      expect(await find(await get('/songs/1'), 'youtube')).toEqual(source);
+    });
+
+    it.each([
+      ['about something else', video],
+      ['from an unknown site', 'https://example.com/watch?v=dQw4w9WgXcQ'],
+    ])('ignores a link %s', async (_name, source) => {
+      serve({
+        'www.youtube.com/oembed': { title: 'my cat', author_name: 'Bob' },
+      });
+      const link = await find(await save('/songs/1', source), 'youtube');
+      expect(link?.exact).toBe(false);
+    });
+
+    it('never changes a saved link', async () => {
+      serve(madonna);
+      await save('/songs/1', video);
+      await save('/songs/1', 'https://www.youtube.com/watch?v=aaaaaaaaaaa');
+      const link = await find(await get('/songs/1'), 'youtube');
+      expect(link?.url).toBe(video);
+    });
+
+    it('adds the links that were missing the first time', async () => {
+      await save('/songs/1');
+      serve(madonna);
+      await save('/songs/1', video);
+      const link = await find(await get('/songs/1'), 'youtube');
+      expect(link?.url).toBe(video);
+    });
+
+    it('still opens after Deezer has removed the release', async () => {
+      await save('/songs/1');
+      serve({ 'api.deezer.com/track/1': { error: { code: 800 } } });
+      const page = await read(await get('/songs/1'));
+      expect(page).toMatchObject({ title: 'Hung Up <3', saved: true });
+      expect(page.links.map(({ exact }) => exact)).toEqual([
+        false,
+        true,
+        false,
+        true,
+      ]);
+    });
+
+    it('caches a saved page for longer', async () => {
+      await save('/albums/2');
+      const response = await get('/albums/2');
+      expect(response.headers.get('cache-control')).toContain(
+        's-maxage=2592000',
+      );
+      expect(response.headers.get('vercel-cache-tag')).toBe('album-2');
+    });
+
+    it('saves even if the cache cannot be purged', async () => {
+      mockPurge.mockRejectedValue(new Error('purge failed'));
+      expect((await read(await save('/albums/2'))).saved).toBe(true);
+      expect(mockOnUnexpectedError).toHaveBeenCalledOnce();
+    });
+
+    it('does not save what does not exist', async () => {
+      serve({ 'api.deezer.com/track/5': { error: { code: 800 } } });
+      expect((await save('/songs/5')).status).toBe(404);
+      expect(await readdir(directory)).toEqual([]);
+    });
+  });
+
+  describe('without storage', () => {
+    const failing = async () => Promise.reject(new Error('No store'));
+
+    it('opens pages, cached only briefly, but cannot save them', async () => {
+      const api = createApiV1({
+        music: createMusicFromEnv({}, { read: failing, update: failing }),
+        purge: mockPurge,
+        onUnexpectedError: mockOnUnexpectedError,
+      });
+      const response = await api.request('/api/v1/songs/1');
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toContain('s-maxage=300');
+      const saved = await api.request('/api/v1/songs/1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: '{"source":null}',
+      });
+      expect(saved.status).toBe(500);
+    });
+  });
+
   describe('pages', () => {
     const html =
       '<head><!-- preview -->\n<title>Skeud.link</title>\n<!-- /preview --></head>';
 
     const open = async (path: string) =>
       createPages({
-        music: createMusicFromEnv({}),
+        music: createMusic(),
         html,
         onUnexpectedError: mockOnUnexpectedError,
       }).request(path);

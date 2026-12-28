@@ -1,4 +1,5 @@
 import { NotFoundError } from '@/server/errors';
+import { fillPage, type PageStore } from '@/server/saved-pages';
 import {
   type Release,
   type ReleaseKind,
@@ -8,6 +9,7 @@ import {
   type ServiceLink,
   SERVICES,
 } from '@/shared/api';
+import { withSource } from '@/shared/release';
 
 import { type Catalog } from './deezer';
 import { request } from './http';
@@ -43,6 +45,15 @@ export type MusicService = {
   getRelease: (kind: ReleaseKind, id: string) => Promise<Release>;
   /** Finds a release on every service. */
   getPage: (kind: ReleaseKind, id: string) => Promise<FoundPage>;
+  /**
+   * Keeps a page's exact links for good. Saving again only adds missing ones.
+   * `source` is the address of the link that led to the page, if any.
+   */
+  savePage: (
+    kind: ReleaseKind,
+    id: string,
+    source: string | null,
+  ) => Promise<ReleasePage>;
 };
 
 /** What the music service needs. */
@@ -51,21 +62,28 @@ export type MusicServiceDeps = {
   catalog: Catalog;
   /** The other services. */
   services: Record<Exclude<Service, 'deezer'>, StreamingService>;
+  /** Where shared pages are kept. */
+  store: PageStore;
   /** Finds the hue of a cover. */
   fetchCoverHue: (cover: string) => Promise<number | null>;
-  /** Called when a page is missing something because a service failed. */
+  /** Called when something is missing because a service or the store failed. */
   onServiceError: (error: unknown) => void;
 };
 
-const nothing: SearchResult = { match: null, songs: [], albums: [] };
+const nothing: SearchResult = {
+  match: null,
+  source: null,
+  songs: [],
+  albums: [],
+};
 
-const toRelease = ({
+const pickRelease = ({ kind, id, title, artist, cover }: Release): Release => ({
   kind,
   id,
   title,
   artist,
   cover,
-}: ReleaseDetails): Release => ({ kind, id, title, artist, cover });
+});
 
 const deezerURL = ({ kind, id }: Release) =>
   `https://www.deezer.com/${kind === 'song' ? 'track' : 'album'}/${id}`;
@@ -103,6 +121,7 @@ const followShortLink = async (url: URL): Promise<MusicLink | undefined> => {
 export function createMusicService({
   catalog,
   services,
+  store,
   fetchCoverHue,
   onServiceError,
 }: MusicServiceDeps): MusicService {
@@ -112,9 +131,9 @@ export function createMusicService({
       catalog.search('album', text),
     ]);
     return {
-      match: null,
-      songs: withoutDuplicates(songs).slice(0, MAX_SONGS).map(toRelease),
-      albums: withoutDuplicates(albums).slice(0, MAX_ALBUMS).map(toRelease),
+      ...nothing,
+      songs: withoutDuplicates(songs).slice(0, MAX_SONGS).map(pickRelease),
+      albums: withoutDuplicates(albums).slice(0, MAX_ALBUMS).map(pickRelease),
     };
   };
 
@@ -122,17 +141,109 @@ export function createMusicService({
     const { service, kind, id } = link;
     if (service === 'deezer') {
       const release = await catalog.get(kind, id);
-      return { ...nothing, match: toRelease(release) };
+      return { ...nothing, match: pickRelease(release) };
     }
-    const clues = await services[service].describe(link);
+    const { clues, url } = await services[service].describe(link);
     for (const clue of clues) {
       const candidates = await catalog.search(kind, searchText(clue));
       const match = findMatch(candidates, clue);
       if (match !== undefined) {
-        return { ...nothing, match: toRelease(match) };
+        const source = { service, url, exact: true };
+        return { ...nothing, match: pickRelease(match), source };
       }
     }
     return clues.length === 0 ? nothing : searchCatalog(searchText(clues[0]));
+  };
+
+  // Anyone can call the API, so a link is only kept if it is about the release.
+  const readSource = async (
+    address: string,
+    { kind, title, artist }: Release,
+  ): Promise<ServiceLink | null> => {
+    const link = parseMusicLink(new URL(address));
+    if (link === undefined || link.service === 'deezer' || link.kind !== kind) {
+      return null;
+    }
+    const { service } = link;
+    const { clues, url } = await services[service].describe(link);
+    const release: Clue = { title, artist, duration: null };
+    return clues.some((clue) => findMatch([release], clue) !== undefined)
+      ? { service, url, exact: true }
+      : null;
+  };
+
+  const getPage = async (kind: ReleaseKind, id: string): Promise<FoundPage> => {
+    let complete = true;
+    const orUndefined = async <T>(promise: Promise<T>) => {
+      try {
+        return await promise;
+      } catch (error) {
+        complete = false;
+        onServiceError(error);
+        return undefined;
+      }
+    };
+
+    const saved = (await orUndefined(store.read(kind, id))) ?? null;
+    if (saved?.links.length === SERVICES.length) {
+      return { page: { ...saved, saved: true }, complete };
+    }
+
+    // A saved page still opens if Deezer has removed the release.
+    const details =
+      saved === null
+        ? await catalog.get(kind, id)
+        : ((await orUndefined(catalog.get(kind, id))) ?? {
+            ...saved,
+            duration: null,
+            code: null,
+            albumId: null,
+          });
+    const album =
+      details.albumId === null
+        ? details
+        : await orUndefined(catalog.get('album', details.albumId));
+    const wanted = { ...details, albumCode: album?.code ?? null };
+
+    const toLink = async (service: Service): Promise<ServiceLink> => {
+      const kept = saved?.links.find((link) => link.service === service);
+      if (kept !== undefined) {
+        return kept;
+      }
+      if (service === 'deezer') {
+        return { service, url: deezerURL(details), exact: true };
+      }
+      const { find, searchURL } = services[service];
+      const url = await orUndefined(find(wanted));
+      return url === undefined
+        ? { service, url: searchURL(searchText(details)), exact: false }
+        : { service, url, exact: true };
+    };
+    const findHue = async (cover: string | null) =>
+      cover === null ? null : orUndefined(fetchCoverHue(cover));
+
+    const [hue, links] = await Promise.all([
+      saved?.hue ?? findHue(details.cover),
+      Promise.all(SERVICES.map(toLink)),
+    ]);
+    return {
+      page: {
+        ...pickRelease(saved === null ? details : { ...details, ...saved }),
+        hue: hue ?? null,
+        links,
+        saved: saved !== null,
+      },
+      complete,
+    };
+  };
+
+  const readSaved = async (kind: ReleaseKind, id: string) => {
+    try {
+      return await store.read(kind, id);
+    } catch (error) {
+      onServiceError(error);
+      return null;
+    }
   };
 
   return {
@@ -151,44 +262,30 @@ export function createMusicService({
         throw error;
       }
     },
-    getRelease: async (kind, id) => toRelease(await catalog.get(kind, id)),
-    getPage: async (kind, id) => {
-      const details = await catalog.get(kind, id);
-      let complete = true;
-      const orUndefined = async <T>(promise: Promise<T>) => {
+    getRelease: async (kind, id) => {
+      const saved = await readSaved(kind, id);
+      return pickRelease(saved ?? (await catalog.get(kind, id)));
+    },
+    getPage,
+    savePage: async (kind, id, address) => {
+      const { page } = await getPage(kind, id);
+      let source: ServiceLink | null = null;
+      if (address !== null) {
         try {
-          return await promise;
+          source = await readSource(address, page);
         } catch (error) {
-          complete = false;
           onServiceError(error);
-          return undefined;
         }
-      };
-      const album =
-        details.albumId === null
-          ? details
-          : await orUndefined(catalog.get('album', details.albumId));
-      const release = { ...details, albumCode: album?.code ?? null };
-
-      const toLink = async (service: Service): Promise<ServiceLink> => {
-        if (service === 'deezer') {
-          return { service, url: deezerURL(release), exact: true };
-        }
-        const { find, searchURL } = services[service];
-        const url = await orUndefined(find(release));
-        return url === undefined
-          ? { service, url: searchURL(searchText(release)), exact: false }
-          : { service, url, exact: true };
-      };
-      const [hue, links] = await Promise.all([
-        release.cover === null
-          ? null
-          : orUndefined(fetchCoverHue(release.cover)),
-        Promise.all(SERVICES.map(toLink)),
-      ]);
+      }
+      const next = withSource(page, source);
+      const { links } = await store.update(kind, id, (current) =>
+        fillPage(current, next),
+      );
+      const kept = new Map(links.map((link) => [link.service, link]));
       return {
-        page: { ...toRelease(release), hue: hue ?? null, links },
-        complete,
+        ...next,
+        links: next.links.map((link) => kept.get(link.service) ?? link),
+        saved: true,
       };
     },
   };

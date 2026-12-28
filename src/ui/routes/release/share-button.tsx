@@ -7,8 +7,14 @@ import { share, type ShareOutcome } from './share';
 
 const LABELS = { copied: 'Link copied', failed: 'Copy the address instead' };
 
+/** Props of `ShareButton`. */
+export type ShareButtonProps = {
+  /** Called at once when the button is tapped. */
+  onShare: () => void;
+};
+
 /** Shares the address of the current page. */
-export function ShareButton() {
+export function ShareButton({ onShare }: ShareButtonProps) {
   const [outcome, setOutcome] = useState<ShareOutcome>();
 
   useEffect(() => {
@@ -17,6 +23,7 @@ export function ShareButton() {
   }, [outcome]);
 
   const start = async () => {
+    onShare();
     const { origin, pathname } = window.location;
     setOutcome(await share(`${origin}${pathname}`));
   };

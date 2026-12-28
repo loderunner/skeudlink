@@ -63,18 +63,40 @@ export type ReleasePage = Release & {
   hue: number | null;
   /** One link per service, in display order. */
   links: ServiceLink[];
+  /** Whether someone shared the page, which keeps its links for good. */
+  saved: boolean;
 };
 
 export const releasePageSchema: z.ZodType<ReleasePage> = z.strictObject({
   ...releaseShape,
   hue: z.number().nullable().describe('OKLCH hue of the cover, if any.'),
   links: z.array(serviceLinkSchema).describe('One link per service.'),
+  saved: z
+    .boolean()
+    .describe('Whether someone shared the page, which keeps its links.'),
 });
+
+/** Body of `PUT /api/v1/songs/:id` and `PUT /api/v1/albums/:id`. */
+export type SaveRequest = {
+  /** Address of the link that led to the page. `null` when there was none. */
+  source: string | null;
+};
+
+export const saveRequestSchema: z.ZodType<SaveRequest, SaveRequest> =
+  z.strictObject({
+    source: z
+      .url()
+      .max(QUERY_LIMIT)
+      .nullable()
+      .describe('Address of the link that led to the page, if any.'),
+  });
 
 /** What was found for a search or a pasted link. */
 export type SearchResult = {
   /** The release a pasted link is about, when there is no doubt. */
   match: Release | null;
+  /** The pasted link itself. `null` without a match, or for a Deezer link. */
+  source: ServiceLink | null;
   /** Songs, best first. */
   songs: Release[];
   /** Albums, best first. */
@@ -85,6 +107,9 @@ export const searchResultSchema: z.ZodType<SearchResult> = z.strictObject({
   match: releaseSchema
     .nullable()
     .describe('The release a pasted link is about, when there is no doubt.'),
+  source: serviceLinkSchema
+    .nullable()
+    .describe('The pasted link itself, unless it is a Deezer link.'),
   songs: z.array(releaseSchema).describe('Songs, best first.'),
   albums: z.array(releaseSchema).describe('Albums, best first.'),
 });

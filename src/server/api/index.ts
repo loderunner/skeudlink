@@ -9,6 +9,8 @@ import { createReleaseRoutes, createSearchRoutes } from './releases';
 export type ApiDeps = {
   /** The music service. */
   music: MusicService;
+  /** Drops the CDN's copies of the responses with a tag. */
+  purge: (tag: string) => Promise<void>;
   /** Called once with failures before answering a 5xx status. */
   onUnexpectedError: (error: unknown) => void;
 };
@@ -19,11 +21,11 @@ export type ApiDeps = {
  *
  * @param deps - Services the handlers call.
  */
-export function createApiV1({ music, onUnexpectedError }: ApiDeps) {
+export function createApiV1({ music, purge, onUnexpectedError }: ApiDeps) {
   const app = new Hono()
     .basePath('/api/v1')
     .route('/search', createSearchRoutes(music))
-    .route('/', createReleaseRoutes(music));
+    .route('/', createReleaseRoutes({ music, purge, onUnexpectedError }));
   app.onError(createErrorHandler(onUnexpectedError));
   app.notFound(notFoundHandler);
   return app;

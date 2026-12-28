@@ -101,7 +101,7 @@ export function createAppleMusic({
       if (clues.length === 0) {
         throw new NotFoundError(`No ${link.kind} ${link.id} on Apple Music`);
       }
-      return clues;
+      return { clues, url: clues[0].url };
     },
     find: async (release) => {
       // Apple often refuses searches from shared servers, but not lookups.

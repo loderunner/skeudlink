@@ -6,6 +6,7 @@ import { type SearchResult } from '@/shared/api';
 import { fetchSearch } from '@/ui/api';
 import { Button } from '@/ui/components/button';
 import { Message } from '@/ui/components/message';
+import { type PageState } from '@/ui/routes/release/page-state';
 
 import { Results } from './results';
 import { SearchForm } from './search-form';
@@ -53,7 +54,8 @@ export function SearchPage() {
   }, []);
 
   if (match !== null) {
-    return <Navigate to={`/${match.kind}/${match.id}`} state={match} replace />;
+    const state: PageState = { release: match, source: data?.source ?? null };
+    return <Navigate to={`/${match.kind}/${match.id}`} state={state} replace />;
   }
   return (
     <main

@@ -4,8 +4,13 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type Release, type ReleasePage as Page } from '@/shared/api';
-import { ApiError, fetchRelease, fetchSearch } from '@/ui/api';
+import {
+  type Release,
+  type ReleasePage as Page,
+  type SearchResult,
+  type ServiceLink,
+} from '@/shared/api';
+import { ApiError, fetchRelease, fetchSearch, saveRelease } from '@/ui/api';
 
 import { ReleasePage } from './release/release-page';
 import { SearchPage } from './search/search-page';
@@ -14,6 +19,7 @@ vi.mock('@/ui/api', { spy: true });
 
 const mockFetchSearch = vi.mocked(fetchSearch);
 const mockFetchRelease = vi.mocked(fetchRelease);
+const mockSaveRelease = vi.mocked(saveRelease);
 
 const song: Release = {
   kind: 'song',
@@ -24,6 +30,7 @@ const song: Release = {
 };
 const page: Page = {
   ...song,
+  saved: false,
   hue: 320,
   links: [
     { service: 'spotify', url: 'https://spotify/search', exact: false },
@@ -31,6 +38,18 @@ const page: Page = {
     { service: 'youtube', url: 'https://youtube/1', exact: true },
     { service: 'deezer', url: 'https://deezer/1', exact: true },
   ],
+};
+
+const source: ServiceLink = {
+  service: 'spotify',
+  url: 'https://spotify/1',
+  exact: true,
+};
+const nothing: SearchResult = {
+  match: null,
+  source: null,
+  songs: [],
+  albums: [],
 };
 
 const show = (path: string) =>
@@ -47,7 +66,8 @@ const show = (path: string) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mockFetchSearch.mockResolvedValue({ match: null, songs: [song], albums: [] });
+  mockFetchSearch.mockResolvedValue({ ...nothing, songs: [song] });
+  mockSaveRelease.mockResolvedValue({ ...page, saved: true });
   mockFetchRelease.mockResolvedValue(page);
 });
 
@@ -62,16 +82,27 @@ describe('SearchPage', () => {
   });
 
   it('opens the page of a pasted link at once', async () => {
-    mockFetchSearch.mockResolvedValue({ match: song, songs: [], albums: [] });
+    mockFetchSearch.mockResolvedValue({ ...nothing, match: song, source });
     const user = userEvent.setup();
     show('/');
     await user.click(screen.getByRole('textbox'));
     await user.paste('https://youtu.be/dQw4w9WgXcQ');
     expect(await screen.findByRole('heading')).toHaveTextContent('Hung Up');
+    expect(
+      await screen.findByRole('link', { name: 'Spotify' }),
+    ).toHaveAttribute('href', source.url);
+    expect(mockSaveRelease).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(mockSaveRelease).toHaveBeenCalledExactlyOnceWith({
+      kind: 'song',
+      id: '1',
+      source: source.url,
+    });
   });
 
   it('says when nothing is found', async () => {
-    mockFetchSearch.mockResolvedValue({ match: null, songs: [], albums: [] });
+    mockFetchSearch.mockResolvedValue(nothing);
     show('/?q=zzz');
     expect(await screen.findByText('Nothing found.')).toBeVisible();
   });
@@ -109,6 +140,14 @@ describe('ReleasePage', () => {
     show('/song/1');
     expect(await screen.findByText('Nothing here.')).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('shares even if saving fails', async () => {
+    mockSaveRelease.mockRejectedValue(new ApiError(500));
+    const user = userEvent.setup();
+    show('/song/1');
+    await user.click(await screen.findByRole('button', { name: 'Share' }));
+    expect(await screen.findByText('Link copied')).toBeVisible();
   });
 
   it('copies the address without a share menu', async () => {

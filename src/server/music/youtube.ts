@@ -105,7 +105,7 @@ export function createYouTube(key: string | undefined): StreamingService {
         `https://www.youtube.com/oembed?${params.toString()}`,
         embedSchema,
       );
-      return readYouTubeTitle(title, channel ?? '');
+      return { clues: readYouTubeTitle(title, channel ?? ''), url };
     },
     find: key === undefined ? async () => undefined : createFinder(key),
     searchURL: (text) =>

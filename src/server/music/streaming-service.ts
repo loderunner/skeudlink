@@ -18,13 +18,18 @@ export type WantedRelease = ReleaseDetails & {
   albumCode: string | null;
 };
 
+/** What a service knows about one of its links. */
+export type Description = {
+  /** Ways to read the title and artist, most likely first. */
+  clues: Clue[];
+  /** The link's address, without tracking. */
+  url: string;
+};
+
 /** A service whose links can be read, and where releases can be found. */
 export type StreamingService = {
-  /**
-   * Describes the song or album a link is about: ways to read its title and
-   * artist, most likely first.
-   */
-  describe: (link: MusicLink) => Promise<Clue[]>;
+  /** Describes the song or album a link is about. */
+  describe: (link: MusicLink) => Promise<Description>;
   /** Finds a release's address. `undefined` when it isn't there. */
   find: (release: WantedRelease) => Promise<string | undefined>;
   /** Address of a search on the service, for when `find` can't tell. */

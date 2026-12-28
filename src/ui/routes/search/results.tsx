@@ -3,6 +3,9 @@ import { Link } from 'react-router';
 import { type Release, type SearchResult } from '@/shared/api';
 import { Cover } from '@/ui/components/cover';
 import { Record } from '@/ui/components/record';
+import { type PageState } from '@/ui/routes/release/page-state';
+
+const state = (release: Release): PageState => ({ release, source: null });
 
 type ItemProps = {
   release: Release;
@@ -13,7 +16,7 @@ function Song({ release }: ItemProps) {
   return (
     <Link
       to={`/song/${id}`}
-      state={release}
+      state={state(release)}
       className="flex items-center gap-4 rounded-2xl p-2 transition-colors hover:bg-card"
     >
       <Cover src={cover} className="size-15 shrink-0" />
@@ -30,7 +33,11 @@ function Song({ release }: ItemProps) {
 function Album({ release }: ItemProps) {
   const { id, title, artist, cover } = release;
   return (
-    <Link to={`/album/${id}`} state={release} className="group block w-36">
+    <Link
+      to={`/album/${id}`}
+      state={state(release)}
+      className="group block w-36"
+    >
       <span className="relative block">
         <Record className="absolute inset-y-1 right-0 transition-transform duration-500 group-hover:translate-x-2 group-hover:rotate-90" />
         <Cover src={cover} className="relative w-31" />

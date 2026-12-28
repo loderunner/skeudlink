@@ -6,14 +6,15 @@ import {
   type Release,
   type ReleaseKind,
   type ReleasePage as Page,
-  releaseSchema,
 } from '@/shared/api';
-import { ApiError, fetchRelease } from '@/ui/api';
+import { withSource } from '@/shared/release';
+import { ApiError, fetchRelease, saveRelease } from '@/ui/api';
 import { Button } from '@/ui/components/button';
 import { Cover } from '@/ui/components/cover';
 import { Message } from '@/ui/components/message';
 import { Record } from '@/ui/components/record';
 
+import { pageStateSchema } from './page-state';
 import { ServiceLinks } from './service-links';
 import { ShareButton } from './share-button';
 import { useHue } from './use-hue';
@@ -66,9 +67,11 @@ export function ReleasePage({ kind }: ReleasePageProps) {
     async () => fetchRelease(kind, id),
     { shouldRetryOnError: false, revalidateIfStale: false },
   );
-  // The search results pass what they know, to show it at once.
-  const known = releaseSchema.safeParse(state);
-  const release: Release | undefined = data ?? known.data;
+  // The search passes what it knows, to show it at once.
+  const known = pageStateSchema.safeParse(state).data;
+  const source = known?.source ?? null;
+  const page = data === undefined ? undefined : withSource(data, source);
+  const release: Release | undefined = page ?? known?.release;
   useHue(data?.hue);
 
   useEffect(() => {
@@ -76,6 +79,21 @@ export function ReleasePage({ kind }: ReleasePageProps) {
       document.title = `${release.title} · ${release.artist}`;
     }
   }, [release]);
+
+  // Sharing is what saves a page. The address works without it, so a failure
+  // must not get in the way.
+  const save = async () => {
+    try {
+      const saved = await saveRelease({
+        kind,
+        id,
+        source: source?.url ?? null,
+      });
+      await mutate(saved, { revalidate: false });
+    } catch {
+      // The next share tries again.
+    }
+  };
 
   const failed = error !== undefined && !isValidating;
   const content = failed ? (
@@ -88,7 +106,7 @@ export function ReleasePage({ kind }: ReleasePageProps) {
           {release?.title}
         </h1>
         <p className="mt-1.5 mb-6 text-xl text-soft">{release?.artist}</p>
-        <ServiceLinks links={data?.links} />
+        <ServiceLinks links={page?.links} />
       </div>
     </main>
   );
@@ -103,7 +121,7 @@ export function ReleasePage({ kind }: ReleasePageProps) {
         >
           <Record className="size-12" />
         </Link>
-        {!failed && <ShareButton />}
+        {!failed && <ShareButton onShare={() => void save()} />}
       </header>
       {content}
     </div>

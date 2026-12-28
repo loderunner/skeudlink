@@ -1,3 +1,5 @@
+import { type PageStore } from '@/server/saved-pages';
+
 import { createAppleMusic } from './apple';
 import { fetchCoverHue } from './cover-hue';
 import { createDeezer } from './deezer';
@@ -28,8 +30,12 @@ const read = (value: string | undefined) =>
  * YouTube links open a search.
  *
  * @param env - Environment variables.
+ * @param store - Where shared pages are kept.
  */
-export function createMusicFromEnv(env: MusicEnv): MusicService {
+export function createMusicFromEnv(
+  env: MusicEnv,
+  store: PageStore,
+): MusicService {
   const clientId = read(env.SPOTIFY_CLIENT_ID);
   const clientSecret = read(env.SPOTIFY_CLIENT_SECRET);
   const credentials =
@@ -45,6 +51,7 @@ export function createMusicFromEnv(env: MusicEnv): MusicService {
       }),
       youtube: createYouTube(read(env.YOUTUBE_API_KEY)),
     },
+    store,
     fetchCoverHue,
     onServiceError: (error) => {
       console.warn(error);

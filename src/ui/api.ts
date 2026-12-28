@@ -56,3 +56,32 @@ export async function fetchRelease(
   const response = await routes[':id{[0-9]+}'].$get({ param: { id } });
   return releasePageSchema.parse(await read(response));
 }
+
+/** Params of `saveRelease`. */
+export type SaveReleaseParams = {
+  /** Whether it is a song or an album. */
+  kind: ReleaseKind;
+  /** ID of the release. */
+  id: string;
+  /** Address of the link that led to the page, if any. */
+  source: string | null;
+};
+
+/**
+ * `PUT /api/v1/songs/:id` or `PUT /api/v1/albums/:id`. The request outlives the
+ * page, since sharing often leaves for another app.
+ *
+ * @param params - The page to save.
+ */
+export async function saveRelease({
+  kind,
+  id,
+  source,
+}: SaveReleaseParams): Promise<ReleasePage> {
+  const routes = kind === 'song' ? client.songs : client.albums;
+  const response = await routes[':id{[0-9]+}'].$put(
+    { param: { id }, json: { source } },
+    { init: { keepalive: true } },
+  );
+  return releasePageSchema.parse(await read(response));
+}

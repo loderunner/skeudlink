@@ -13,7 +13,10 @@ These are settled. Don't change them without asking.
 - `/` is one text field, for a title or a link. Pasting a link searches at once.
 - A link that is recognized without doubt opens its page directly. Otherwise, it
   shows search results.
-- A release's address never changes.
+- A release's address never changes, and works whether the page is saved or not.
+- **Share** is what saves a page. Searching, opening a page and `GET` requests
+  never write anything.
+- A saved link never changes. Sharing again only adds missing ones.
 - When a release can't be found on a service, the link opens a search there, and
   a magnifying glass says so. Never guess: a wrong song is worse than a search.
 - A page takes its color from its cover.
@@ -25,7 +28,7 @@ These are settled. Don't change them without asking.
 | Concern         | Choice                                                                                   |
 | --------------- | ---------------------------------------------------------------------------------------- |
 | Shape           | Vite + React 19 + TypeScript SPA, and one Vercel Function running a Hono app             |
-| Persistence     | None. Vercel's CDN caches responses (`src/server/cache.ts`)                              |
+| Persistence     | One JSON file per shared page in a private Vercel Blob store. Local files in development |
 | API             | `/api/v1`, Zod schemas in `src/shared/api/` as the contract, RFC 9457 errors             |
 | API client      | Hono's typed client (`hc`) in `src/shared/client/`                                       |
 | SPA routing     | React Router as a client-side library (declarative mode)                                 |
@@ -58,8 +61,16 @@ Deezer is the catalog: its API needs no key, and its IDs are ours.
 - Without a key, Spotify's links are read from the page of its embedded player.
   It isn't a documented API and may change.
 - Odesli (song.link) retired its public API in July 2026. Don't use it.
-- A page is cached for a month, or five minutes if a service failed. YouTube's
-  daily limit of searches is low. A deployment empties the cache.
+- `src/server/saved-pages/` keeps the pages. A blob only has exact links; the
+  others are looked for again when the page is built.
+- The button sends the save and opens the share menu at the same time: browsers
+  only open the menu right after a tap. A failed save doesn't stop the share.
+- The link someone pasted goes from the search to the page in the browser's
+  history, then to the server with the save. The server reads it again and drops
+  it if it isn't about the release: the API is public.
+- Vercel's CDN caches a saved page for a month, another for a day, and one for
+  which a service failed for five minutes. A save purges the page by its tag. A
+  deployment empties the cache. YouTube's daily limit of searches is low.
 - `src/server/page/` serves `/song/:id` and `/album/:id`: the built `index.html`
   with a title and a cover, for messaging apps. The development server doesn't.
 - `share.png` and `apple-touch-icon.png` in `src/ui/public/` are renders of
@@ -67,9 +78,9 @@ Deezer is the catalog: its API needs no key, and its IDs are ours.
 
 ```
 src/
-  shared/   api/ (schemas and types)  client/
+  shared/   api/ (schemas and types)  client/  release/ (withSource)
   server/   api/ (Hono routes)  music/ (services, matching)  page/ (previews)
-            cache.ts  dev.ts  vercel.ts
+            saved-pages/ (stores)  cache.ts  dev.ts  vercel.ts
   ui/       components/ (shared by routes)
             routes/search/ (`/`)  routes/release/ (`/song`, `/album`)
 ```

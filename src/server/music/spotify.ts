@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { NotFoundError, UpstreamError } from '@/server/errors';
+import { type ReleaseKind } from '@/shared/api';
 
 import { request, requestJSON } from './http';
 import { type Clue, findMatch, searchText } from './matching';
@@ -60,6 +61,9 @@ const embedSchema = z.object({
 
 const TYPES = { song: 'track', album: 'album' } as const;
 
+const pageURL = (kind: ReleaseKind, id: string) =>
+  `https://open.spotify.com/${TYPES[kind]}/${id}`;
+
 const createTokenSource = ({ clientId, clientSecret }: SpotifyCredentials) => {
   let current = { value: '', expiry: 0 };
   return async () => {
@@ -103,12 +107,11 @@ const createFinder = (credentials: SpotifyCredentials) => {
 
   return async (release: WantedRelease) => {
     const { kind, code } = release;
-    const url = (id: string) => `https://open.spotify.com/${TYPES[kind]}/${id}`;
     if (code !== null) {
       const filter = kind === 'song' ? 'isrc' : 'upc';
       const found = await search(kind, `${filter}:${code}`);
       if (found.length > 0) {
-        return url(found[0].id);
+        return pageURL(kind, found[0].id);
       }
     }
     const candidates = (await search(kind, searchText(release))).map(
@@ -120,7 +123,7 @@ const createFinder = (credentials: SpotifyCredentials) => {
       }),
     );
     const match = findMatch(candidates, release);
-    return match === undefined ? undefined : url(match.id);
+    return match === undefined ? undefined : pageURL(kind, match.id);
   };
 };
 
@@ -163,7 +166,7 @@ export function createSpotify(
             ? null
             : entity.duration / 1000,
       };
-      return [clue];
+      return { clues: [clue], url: pageURL(kind, id) };
     },
     find:
       credentials === undefined

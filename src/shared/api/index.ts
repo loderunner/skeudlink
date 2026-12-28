@@ -13,6 +13,8 @@ export {
   type ReleasePage,
   releasePageSchema,
   releaseSchema,
+  type SaveRequest,
+  saveRequestSchema,
   type SearchQuery,
   searchQuerySchema,
   type SearchResult,
