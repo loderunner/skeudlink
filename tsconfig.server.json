@@ -3,6 +3,7 @@
   "compilerOptions": {
     "composite": true,
     "lib": ["ES2023"],
+    "jsx": "react-jsx",
     "types": ["node"],
     "tsBuildInfoFile": "./node_modules/.cache/tsc/server.tsbuildinfo",
     "noEmit": false,
@@ -11,5 +12,5 @@
     "outDir": "./node_modules/.cache/tsc/server",
     "rootDir": "."
   },
-  "include": ["src/server/**/*.ts", "src/shared/**/*.ts"]
+  "include": ["src/server/**/*.ts", "src/server/**/*.tsx", "src/shared/**/*.ts"]
 }

@@ -9,6 +9,7 @@ import { createSoundCloud } from './soundcloud';
 import { createSpotify } from './spotify';
 import { createYouTube } from './youtube';
 
+export { request } from './http';
 export { type FoundPreview, type MusicService } from './service';
 
 /** Environment variables of the music service. All are optional. */

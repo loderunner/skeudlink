@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { type PaintCard } from '@/server/card';
 import { createMusicFromEnv, type MusicEnv } from '@/server/music';
 import { createPages } from '@/server/page';
 import { createFileStore } from '@/server/shared-pages';
@@ -684,13 +685,24 @@ describe('the site', () => {
       const html =
         '<head><!-- preview -->\n<title>Skeud.link</title>\n<!-- /preview --></head>';
 
-      const openHTML = async (shareId: string) =>
+      const mockPaintCard = vi.fn<PaintCard>();
+
+      beforeEach(() => {
+        mockPaintCard.mockResolvedValue(Uint8Array.of(1, 2, 3));
+      });
+
+      const openPage = async (path: string) =>
         createPages({
           music: createMusic(),
+          paintCard: mockPaintCard,
           html,
           origin: 'https://skeud.link',
           onUnexpectedError: mockOnUnexpectedError,
-        }).request(`/${shareId}`);
+        }).request(path);
+
+      const openHTML = async (shareId: string) => openPage(`/${shareId}`);
+      const openCard = async (shareId: string) =>
+        openPage(`/${shareId}/card.jpg`);
 
       it('writes an escaped preview, without asking any service', async () => {
         const { shareId } = await create();
@@ -699,12 +711,54 @@ describe('the site', () => {
         expect(body).toContain('<title>Hung Up &lt;3 · Madonna</title>');
         expect(body).toContain('og:title" content="Hung Up &lt;3 · Madonna"');
         expect(body).toContain('og:description" content="Song on Spotify"');
-        expect(body).toContain('og:image" content="https://covers/xl"');
+        expect(body).toContain(
+          `og:image" content="https://skeud.link/${shareId}/card.jpg"`,
+        );
         expect(body).toContain(
           `og:url" content="https://skeud.link/${shareId}"`,
         );
         expect(body).not.toContain('<title>Skeud.link</title>');
         expect(mockFetch).not.toHaveBeenCalled();
+      });
+
+      it('draws a card with the cover', async () => {
+        const { shareId, page } = await create();
+        const headers = { 'content-type': 'image/jpeg' };
+        serve({ 'covers/xl': new Response(Uint8Array.of(9), { headers }) });
+        const response = await openCard(shareId);
+        expect(response.headers.get('content-type')).toBe('image/jpeg');
+        expect(response.headers.get('cache-control')).toContain('2592000');
+        expect(await response.bytes()).toEqual(Uint8Array.of(1, 2, 3));
+        expect(mockPaintCard).toHaveBeenCalledExactlyOnceWith(
+          page,
+          Uint8Array.of(9),
+        );
+      });
+
+      it.each([
+        ['fails', {}],
+        ['is not an image', { 'covers/xl': new Response('<html>') }],
+      ])('does without a cover that %s, for a while', async (_name, extra) => {
+        const { shareId, page } = await create();
+        serve(extra);
+        const response = await openCard(shareId);
+        expect(response.status).toBe(200);
+        expect(response.headers.get('cache-control')).toContain('s-maxage=300');
+        expect(mockPaintCard).toHaveBeenCalledExactlyOnceWith(page, null);
+      });
+
+      it('does not cache a card that cannot be drawn', async () => {
+        const { shareId } = await create();
+        mockPaintCard.mockRejectedValue(new Error('no'));
+        const response = await openCard(shareId);
+        expect(response.status).toBe(500);
+        expect(response.headers.get('cache-control')).toBeNull();
+      });
+
+      it('has no card for an unknown ID', async () => {
+        const response = await openCard('k7Rmq6');
+        expect(response.status).toBe(404);
+        expect(response.headers.get('cache-control')).toBeNull();
       });
 
       it('answers 404 to an unknown ID', async () => {

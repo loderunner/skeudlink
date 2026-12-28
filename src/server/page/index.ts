@@ -1,19 +1,22 @@
 import { type Context, Hono } from 'hono';
 
 import { cache } from '@/server/cache';
-import { NotFoundError } from '@/server/errors';
-import { type MusicService } from '@/server/music';
+import { CARD_HEIGHT, CARD_WIDTH, type PaintCard } from '@/server/card';
+import { NotFoundError, UpstreamError } from '@/server/errors';
+import { type MusicService, request } from '@/server/music';
 import { type ReleasePage, SERVICE_NAMES } from '@/shared/api';
 
 /** What the pages need. */
 export type PageDeps = {
   /** The music service. */
   music: MusicService;
+  /** Draws the image of a preview. */
+  paintCard: PaintCard;
   /** The built `index.html`. */
   html: string;
   /** Where the site is, such as `https://skeud.link`, if known. */
   origin: string | undefined;
-  /** Called once with failures. The page is still served, without a preview. */
+  /** Called with failures. The page is still served, without a preview. */
   onUnexpectedError: (error: unknown) => void;
 };
 
@@ -30,7 +33,7 @@ const meta = (attribute: 'name' | 'property', name: string, content: string) =>
   `<meta ${attribute}="${name}" content="${escape(content)}" />`;
 
 const writePreview = (page: ReleasePage, url: string | undefined) => {
-  const { kind, title, artist, cover, links } = page;
+  const { kind, title, artist, links } = page;
   // Some apps show the title only.
   const name = `${title} · ${artist}`;
   const services = links.map(({ service }) => SERVICE_NAMES[service]);
@@ -43,43 +46,51 @@ const writePreview = (page: ReleasePage, url: string | undefined) => {
     meta('property', 'og:type', `music.${kind}`),
     meta('property', 'og:title', name),
     meta('property', 'og:description', description),
-    meta('name', 'twitter:card', 'summary'),
+    meta('name', 'twitter:card', 'summary_large_image'),
     meta('name', 'twitter:title', name),
     meta('name', 'twitter:description', description),
   ];
+  // Previews need full addresses.
   if (url !== undefined) {
-    tags.push(meta('property', 'og:url', url));
-  }
-  if (cover !== null) {
+    const image = `${url}/card.jpg`;
     const alt = `Cover of ${title}`;
     tags.push(
-      meta('property', 'og:image', cover),
+      meta('property', 'og:url', url),
+      meta('property', 'og:image', image),
+      // Without a size, Facebook leaves the image out the first time.
+      meta('property', 'og:image:width', String(CARD_WIDTH)),
+      meta('property', 'og:image:height', String(CARD_HEIGHT)),
       meta('property', 'og:image:alt', alt),
-      meta('name', 'twitter:image', cover),
+      meta('name', 'twitter:image', image),
       meta('name', 'twitter:image:alt', alt),
     );
-    // Without a size, Facebook leaves the image out the first time. Deezer's
-    // covers have theirs in their address.
-    const size = /\/(\d+)x(\d+)-/.exec(cover);
-    if (size !== null) {
-      tags.push(
-        meta('property', 'og:image:width', size[1]),
-        meta('property', 'og:image:height', size[2]),
-      );
-    }
   }
   return tags.join('\n    ');
+};
+
+const DRAWABLE = /^image\/(?:jpeg|jpg|png|webp)\b/;
+
+const fetchCover = async (address: string) => {
+  const response = await request(address);
+  // Drawing would leave out anything else, without a word.
+  const type = response.headers.get('content-type') ?? '';
+  if (!DRAWABLE.test(type)) {
+    throw new UpstreamError(`${new URL(address).host} sent no cover`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
 };
 
 /**
  * Creates the app that serves shared pages, `/:shareId`: the same HTML as the
  * rest of the site, with the title and cover that messaging apps show when the
- * address is shared. They don't run scripts, so the SPA can't do it.
+ * address is shared. They don't run scripts, so the SPA can't do it. The image
+ * is at `/:shareId/card.jpg`.
  *
  * @param deps - The music service and the HTML.
  */
 export function createPages({
   music,
+  paintCard,
   html,
   origin,
   onUnexpectedError,
@@ -98,7 +109,38 @@ export function createPages({
       return c.html(html);
     }
   };
-  return new Hono().get('/:shareId', async (c) =>
-    answer(c, c.req.param('shareId')),
-  );
+
+  const paint = async (page: ReleasePage) => {
+    if (page.cover === null) {
+      return { image: await paintCard(page, null), complete: true };
+    }
+    try {
+      const cover = await fetchCover(page.cover);
+      return { image: await paintCard(page, cover), complete: true };
+    } catch (error) {
+      onUnexpectedError(error);
+      return { image: await paintCard(page, null), complete: false };
+    }
+  };
+
+  const answerCard = async (c: Context, shareId: string) => {
+    try {
+      const page = await music.getSharedPage(shareId);
+      const { image, complete } = await paint(page);
+      cache(c, complete ? 'stable' : 'brief');
+      return c.body(image, 200, { 'Content-Type': 'image/jpeg' });
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        return c.notFound();
+      }
+      onUnexpectedError(error);
+      return c.body(null, 500);
+    }
+  };
+
+  return new Hono()
+    .get('/:shareId', async (c) => answer(c, c.req.param('shareId')))
+    .get('/:shareId/card.jpg', async (c) =>
+      answerCard(c, c.req.param('shareId')),
+    );
 }

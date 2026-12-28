@@ -41,6 +41,7 @@ These are settled. Don't change them without asking.
 | Styling         | Tailwind CSS v4, tokens in `src/ui/styles.css`, all derived from `--hue`                 |
 | UI primitives   | Base UI for dialogs                                                                      |
 | Icons and fonts | `@phosphor-icons/react`, `simple-icons` for logos; `@fontsource-variable/gabarito`       |
+| Preview images  | Takumi (`@takumi-rs/wasm`), with the site's font                                         |
 | Bundling        | `vite build`, `tsdown` and `vercel-output.ts` write `.vercel/output/` (Build Output API) |
 | Package manager | pnpm: always `pnpm add`/`pnpm remove`, never edit dependencies by hand. Exact versions   |
 | Checks          | Vitest, oxfmt, oxlint (type-aware), `tsc -b` with TypeScript 7                           |
@@ -49,7 +50,8 @@ These are settled. Don't change them without asking.
 - `src/ui/**` never imports `src/server/**`. `src/shared/**` imports nothing
   from either, except `src/shared/client/`, which may `import type` from
   `src/server/api/`. The oxlint config enforces this.
-- Packages compiled into the SPA are `devDependencies`.
+- Packages compiled into the SPA only are `devDependencies`.
+- Never exempt a package from pnpm's minimum release age. Take an older version.
 - CI calls `package.json` scripts and may only extend them with flags.
 
 ---
@@ -89,15 +91,21 @@ it doesn't have is only known by its link, and has a `null` ID.
 - Vercel's CDN caches a shared page for a month, and a preview for a day, or for
   five minutes if a service failed. A deployment empties the cache.
 - `src/server/page/` serves `/:shareId`: the built `index.html` with a title and
-  a cover, for messaging apps. The development server doesn't.
+  an image, for messaging apps. The development server doesn't.
+- That image is the page's card, `/:shareId/card.jpg`. `src/server/card/` draws
+  it when it is first asked for, then the CDN keeps it. It is written in JSX,
+  but React never renders it: Takumi draws the elements, with its own subset of
+  CSS. Its colors and record repeat `src/ui/styles.css`.
+- The card's font only has Latin letters. A title in others is left out, as the
+  app writes it under the image.
 - `share.png` and `apple-touch-icon.png` in `src/ui/public/` are renders of
   `icon.svg`.
 
 ```
 src/
-  shared/   api/ (schemas and types)  client/
+  shared/   api/ (schemas and types)  client/  logos/
   server/   api/ (Hono routes)  music/ (services, matching)  page/ (previews)
-            shared-pages/ (stores)  cache.ts  dev.ts  vercel.ts
+            card/ (their image)  shared-pages/ (stores)  cache.ts  dev.ts  vercel.ts
   ui/       components/ (shared by routes)
             routes/search/ (`/`)  routes/release/ (`/new`, `/:shareId`)
 ```

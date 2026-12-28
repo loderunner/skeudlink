@@ -3,8 +3,7 @@ import { z } from 'zod';
 import { type ReleasePage, releasePageSchema } from '@/shared/api';
 
 /**
- * Where shared pages are kept. A page is written once and never changes. It only
- * has exact links, so there can be fewer than services.
+ * Where shared pages are kept. A page is written once and never changes.
  */
 export type PageStore = {
   /** Reads a page. `null` when it doesn't exist. */
