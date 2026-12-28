@@ -1,4 +1,4 @@
-import { type PageStore } from '@/server/saved-pages';
+import { type PageStore } from '@/server/shared-pages';
 
 import { createAppleMusic } from './apple';
 import { fetchCoverHue } from './cover-hue';

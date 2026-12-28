@@ -1,8 +1,8 @@
 # Skeud.link
 
 "Linktree for music links", to share music between friends. `/` finds a song or
-an album; `/song/:id` and `/album/:id` link to it on every service. The
-conventions come from [hometask](https://github.com/loderunner/hometask).
+an album; `/:shareId` links to it on every service. The conventions come from
+[hometask](https://github.com/loderunner/hometask).
 
 ## Product decisions
 
@@ -11,12 +11,12 @@ These are settled. Don't change them without asking.
 - The design is dead simple, elegant and slightly playful. No filler: no header,
   no footer, no tagline, no explanation.
 - `/` is one text field, for a title or a link. Pasting a link searches at once.
-- A link that is recognized without doubt opens its page directly. Otherwise, it
-  shows search results.
-- A release's address never changes, and works whether the page is saved or not.
-- **Share** is what saves a page. Searching, opening a page and `GET` requests
-  never write anything.
-- A saved link never changes. Sharing again only adds missing ones.
+- A link that is recognized without doubt opens its preview directly. Otherwise,
+  it shows search results.
+- Before it is shared, a page is only a preview, local to the browser.
+- **Share** creates the page. Nothing else writes anything. Each share is
+  unique: sharing the same song again makes another page. There is no lookup.
+- A shared page's links never change.
 - When a release can't be found on a service, the link opens a search there, and
   a magnifying glass says so. Never guess: a wrong song is worse than a search.
 - A page takes its color from its cover.
@@ -50,7 +50,7 @@ These are settled. Don't change them without asking.
 
 # Architecture
 
-Deezer is the catalog: its API needs no key, and its IDs are ours.
+Deezer is the catalog: its API needs no key, and gives every release its ID.
 
 - `src/server/music/service.ts` turns a pasted link into a title and an artist,
   then finds them on Deezer. For a page, it does the reverse on each service.
@@ -61,18 +61,21 @@ Deezer is the catalog: its API needs no key, and its IDs are ours.
 - Without a key, Spotify's links are read from the page of its embedded player.
   It isn't a documented API and may change.
 - Odesli (song.link) retired its public API in July 2026. Don't use it.
-- `src/server/saved-pages/` keeps the pages. A blob only has exact links; the
-  others are looked for again when the page is built.
-- The button sends the save and opens the share menu at the same time: browsers
-  only open the menu right after a tap. A failed save doesn't stop the share.
+- `src/server/shared-pages/` keeps the pages, one blob each, written once. A
+  blob only has exact links; the others are looked for again when the page is
+  read.
+- The preview is at `/new`, and its content is in the browser's history: it
+  survives a refresh, but its address leads nobody else anywhere.
+- The share menu needs a recent tap, and the page must exist before its address
+  is shared. If creating it takes too long, the button asks for another tap.
 - The link someone pasted goes from the search to the page in the browser's
-  history, then to the server with the save. The server reads it again and drops
-  it if it isn't about the release: the API is public.
-- Vercel's CDN caches a saved page for a month, another for a day, and one for
-  which a service failed for five minutes. A save purges the page by its tag. A
-  deployment empties the cache. YouTube's daily limit of searches is low.
-- `src/server/page/` serves `/song/:id` and `/album/:id`: the built `index.html`
-  with a title and a cover, for messaging apps. The development server doesn't.
+  history, then to the server with the share. The server reads it again and
+  drops it if it isn't about the release: the API is public.
+- Vercel's CDN caches a shared page for a month, a preview for a day, and either
+  for five minutes if a service failed. A deployment empties the cache.
+  YouTube's daily limit of searches is low.
+- `src/server/page/` serves `/:shareId`: the built `index.html` with a title and
+  a cover, for messaging apps. The development server doesn't.
 - `share.png` and `apple-touch-icon.png` in `src/ui/public/` are renders of
   `icon.svg`.
 
@@ -80,9 +83,9 @@ Deezer is the catalog: its API needs no key, and its IDs are ours.
 src/
   shared/   api/ (schemas and types)  client/  release/ (withSource)
   server/   api/ (Hono routes)  music/ (services, matching)  page/ (previews)
-            saved-pages/ (stores)  cache.ts  dev.ts  vercel.ts
+            shared-pages/ (stores)  cache.ts  dev.ts  vercel.ts
   ui/       components/ (shared by routes)
-            routes/search/ (`/`)  routes/release/ (`/song`, `/album`)
+            routes/search/ (`/`)  routes/release/ (`/new`, `/:shareId`)
 ```
 
 A module with several files exposes its public API through its `index.ts`. Tests

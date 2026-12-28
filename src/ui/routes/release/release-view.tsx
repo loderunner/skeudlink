@@ -1,22 +1,14 @@
-import { useEffect } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
-import useSWR from 'swr';
+import { type ReactNode, useEffect } from 'react';
+import { Link } from 'react-router';
 
-import {
-  type Release,
-  type ReleaseKind,
-  type ReleasePage as Page,
-} from '@/shared/api';
-import { withSource } from '@/shared/release';
-import { ApiError, fetchRelease, saveRelease } from '@/ui/api';
+import { type Release, type ReleasePage } from '@/shared/api';
+import { ApiError } from '@/ui/api';
 import { Button } from '@/ui/components/button';
 import { Cover } from '@/ui/components/cover';
 import { Message } from '@/ui/components/message';
 import { Record } from '@/ui/components/record';
 
-import { pageStateSchema } from './page-state';
 import { ServiceLinks } from './service-links';
-import { ShareButton } from './share-button';
 import { useHue } from './use-hue';
 
 type FailureProps = {
@@ -52,27 +44,29 @@ function Sleeve({ cover, loading }: SleeveProps) {
   );
 }
 
-/** Props of `ReleasePage`. */
-export type ReleasePageProps = {
-  /** Whether the page is about a song or an album. */
-  kind: ReleaseKind;
+/** Props of `ReleaseView`. */
+export type ReleaseViewProps = {
+  /** What is known of the release. */
+  release: Release | undefined;
+  /** The whole page. `undefined` while it loads. */
+  page: ReleasePage | undefined;
+  /** Why the page can't be shown, if so. */
+  error: unknown;
+  /** Loads the page again. */
+  onRetry: () => void;
+  /** The share button. */
+  children: ReactNode;
 };
 
-/** The page to share: a release, and where to listen to it. */
-export function ReleasePage({ kind }: ReleasePageProps) {
-  const { id = '' } = useParams();
-  const { state } = useLocation();
-  const { data, error, isValidating, mutate } = useSWR<Page, unknown>(
-    [kind, id],
-    async () => fetchRelease(kind, id),
-    { shouldRetryOnError: false, revalidateIfStale: false },
-  );
-  // The search passes what it knows, to show it at once.
-  const known = pageStateSchema.safeParse(state).data;
-  const source = known?.source ?? null;
-  const page = data === undefined ? undefined : withSource(data, source);
-  const release: Release | undefined = page ?? known?.release;
-  useHue(data?.hue);
+/** A release, and where to listen to it. */
+export function ReleaseView({
+  release,
+  page,
+  error,
+  onRetry,
+  children,
+}: ReleaseViewProps) {
+  useHue(page?.hue);
 
   useEffect(() => {
     if (release !== undefined) {
@@ -80,27 +74,12 @@ export function ReleasePage({ kind }: ReleasePageProps) {
     }
   }, [release]);
 
-  // Sharing is what saves a page. The address works without it, so a failure
-  // must not get in the way.
-  const save = async () => {
-    try {
-      const saved = await saveRelease({
-        kind,
-        id,
-        source: source?.url ?? null,
-      });
-      await mutate(saved, { revalidate: false });
-    } catch {
-      // The next share tries again.
-    }
-  };
-
-  const failed = error !== undefined && !isValidating;
+  const failed = error !== undefined;
   const content = failed ? (
-    <Failure error={error} onRetry={() => void mutate()} />
+    <Failure error={error} onRetry={onRetry} />
   ) : (
     <main className="mt-5 grid gap-6 md:mt-[12dvh] md:grid-cols-2 md:items-center md:gap-14">
-      <Sleeve cover={release?.cover} loading={data === undefined} />
+      <Sleeve cover={release?.cover} loading={page === undefined} />
       <div>
         <h1 className="text-4xl leading-[1.05] font-bold tracking-tight text-balance wrap-break-word">
           {release?.title}
@@ -121,7 +100,7 @@ export function ReleasePage({ kind }: ReleasePageProps) {
         >
           <Record className="size-12" />
         </Link>
-        {!failed && <ShareButton onShare={() => void save()} />}
+        {!failed && children}
       </header>
       {content}
     </div>

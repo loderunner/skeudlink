@@ -4,9 +4,8 @@
 music service. Type a title or paste a link from Spotify, Apple Music, YouTube
 or Deezer, and share the page you get.
 
-A page's address never changes: `/song/3135556`, `/album/302127`. It contains
-the Deezer ID, so it works even before the page is saved. **Share** saves the
-page, and its links never change after that.
+**Share** creates the page, at a short address such as `skeud.link/k7Rmq6`. Each
+share gets its own address, and its links never change.
 
 ## Deploy to Vercel
 
@@ -14,15 +13,15 @@ page, and its links never change after that.
    build settings.
 2. In the project, open **Storage**, create a **Blob** store with **Private**
    access, and connect it to the project. Access can't be changed later. This
-   sets the credentials as environment variables. Without a store, pages open
-   but can't be saved.
+   sets the credentials as environment variables. Without a store, nothing can
+   be shared.
 3. In the project's settings, open **Domains** and add `skeud.link`.
 4. Optional: in the project's settings, add the environment variables below.
 5. Redeploy, so the site gets the domain and the variables.
 
-Preview deployments use the same store but their own pages. To fix a wrong link
-on a saved page, delete its blob, such as `production/song/3135556.json`, and
-redeploy to empty the cache.
+Preview deployments use the same store but their own pages. To take a page down,
+delete its blob, such as `production/k7Rmq6.json`, and redeploy to empty the
+cache.
 
 | Variable                                     | Without it                                                                                               |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |

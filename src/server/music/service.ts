@@ -1,5 +1,5 @@
 import { NotFoundError } from '@/server/errors';
-import { fillPage, type PageStore } from '@/server/saved-pages';
+import { createShareId, type PageStore } from '@/server/shared-pages';
 import {
   type Release,
   type ReleaseKind,
@@ -8,6 +8,8 @@ import {
   type Service,
   type ServiceLink,
   SERVICES,
+  type SharedPage,
+  type ShareRequest,
 } from '@/shared/api';
 import { withSource } from '@/shared/release';
 
@@ -41,19 +43,14 @@ export type FoundPage = {
 export type MusicService = {
   /** Finds releases from a title or a link. */
   search: (text: string) => Promise<SearchResult>;
-  /** Reads a release. Throws a `NotFoundError` when it doesn't exist. */
-  getRelease: (kind: ReleaseKind, id: string) => Promise<Release>;
-  /** Finds a release on every service. */
-  getPage: (kind: ReleaseKind, id: string) => Promise<FoundPage>;
-  /**
-   * Keeps a page's exact links for good. Saving again only adds missing ones.
-   * `source` is the address of the link that led to the page, if any.
-   */
-  savePage: (
-    kind: ReleaseKind,
-    id: string,
-    source: string | null,
-  ) => Promise<ReleasePage>;
+  /** Previews a release's page. Throws a `NotFoundError` if it doesn't exist. */
+  getPreview: (kind: ReleaseKind, id: string) => Promise<FoundPage>;
+  /** Creates a page with an ID of its own, however often it was shared. */
+  sharePage: (request: ShareRequest) => Promise<SharedPage>;
+  /** Reads a shared page. Throws a `NotFoundError` when it doesn't exist. */
+  getSharedPage: (shareId: string) => Promise<FoundPage>;
+  /** Reads what a shared page is about, without asking any service. */
+  getSharedRelease: (shareId: string) => Promise<Release>;
 };
 
 /** What the music service needs. */
@@ -66,7 +63,7 @@ export type MusicServiceDeps = {
   store: PageStore;
   /** Finds the hue of a cover. */
   fetchCoverHue: (cover: string) => Promise<number | null>;
-  /** Called when something is missing because a service or the store failed. */
+  /** Called when something is missing because a service failed. */
   onServiceError: (error: unknown) => void;
 };
 
@@ -172,7 +169,11 @@ export function createMusicService({
       : null;
   };
 
-  const getPage = async (kind: ReleaseKind, id: string): Promise<FoundPage> => {
+  const buildPage = async (
+    kind: ReleaseKind,
+    id: string,
+    shared: ReleasePage | null,
+  ): Promise<FoundPage> => {
     let complete = true;
     const orUndefined = async <T>(promise: Promise<T>) => {
       try {
@@ -184,17 +185,16 @@ export function createMusicService({
       }
     };
 
-    const saved = (await orUndefined(store.read(kind, id))) ?? null;
-    if (saved?.links.length === SERVICES.length) {
-      return { page: { ...saved, saved: true }, complete };
+    if (shared?.links.length === SERVICES.length) {
+      return { page: shared, complete };
     }
 
-    // A saved page still opens if Deezer has removed the release.
+    // A shared page still opens if Deezer has removed the release.
     const details =
-      saved === null
+      shared === null
         ? await catalog.get(kind, id)
         : ((await orUndefined(catalog.get(kind, id))) ?? {
-            ...saved,
+            ...shared,
             duration: null,
             code: null,
             albumId: null,
@@ -206,7 +206,7 @@ export function createMusicService({
     const wanted = { ...details, albumCode: album?.code ?? null };
 
     const toLink = async (service: Service): Promise<ServiceLink> => {
-      const kept = saved?.links.find((link) => link.service === service);
+      const kept = shared?.links.find((link) => link.service === service);
       if (kept !== undefined) {
         return kept;
       }
@@ -223,27 +223,25 @@ export function createMusicService({
       cover === null ? null : orUndefined(fetchCoverHue(cover));
 
     const [hue, links] = await Promise.all([
-      saved?.hue ?? findHue(details.cover),
+      shared?.hue ?? findHue(details.cover),
       Promise.all(SERVICES.map(toLink)),
     ]);
     return {
       page: {
-        ...pickRelease(saved === null ? details : { ...details, ...saved }),
+        ...pickRelease(shared ?? details),
         hue: hue ?? null,
         links,
-        saved: saved !== null,
       },
       complete,
     };
   };
 
-  const readSaved = async (kind: ReleaseKind, id: string) => {
-    try {
-      return await store.read(kind, id);
-    } catch (error) {
-      onServiceError(error);
-      return null;
+  const readShared = async (shareId: string) => {
+    const page = await store.read(shareId);
+    if (page === null) {
+      throw new NotFoundError(`No page ${shareId}`);
     }
+    return page;
   };
 
   return {
@@ -262,31 +260,27 @@ export function createMusicService({
         throw error;
       }
     },
-    getRelease: async (kind, id) => {
-      const saved = await readSaved(kind, id);
-      return pickRelease(saved ?? (await catalog.get(kind, id)));
-    },
-    getPage,
-    savePage: async (kind, id, address) => {
-      const { page } = await getPage(kind, id);
+    getPreview: async (kind, id) => buildPage(kind, id, null),
+    sharePage: async ({ kind, id, source: address }) => {
+      const { page: preview } = await buildPage(kind, id, null);
       let source: ServiceLink | null = null;
       if (address !== null) {
         try {
-          source = await readSource(address, page);
+          source = await readSource(address, preview);
         } catch (error) {
           onServiceError(error);
         }
       }
-      const next = withSource(page, source);
-      const { links } = await store.update(kind, id, (current) =>
-        fillPage(current, next),
-      );
-      const kept = new Map(links.map((link) => [link.service, link]));
-      return {
-        ...next,
-        links: next.links.map((link) => kept.get(link.service) ?? link),
-        saved: true,
-      };
+      const page = withSource(preview, source);
+      const shareId = createShareId();
+      const links = page.links.filter((link) => link.exact);
+      await store.create(shareId, { ...page, links });
+      return { shareId, page };
     },
+    getSharedPage: async (shareId) => {
+      const shared = await readShared(shareId);
+      return buildPage(shared.kind, shared.id, shared);
+    },
+    getSharedRelease: async (shareId) => pickRelease(await readShared(shareId)),
   };
 }

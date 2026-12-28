@@ -3,7 +3,7 @@ import { type Context, Hono } from 'hono';
 import { cache } from '@/server/cache';
 import { NotFoundError } from '@/server/errors';
 import { type MusicService } from '@/server/music';
-import { type Release, type ReleaseKind } from '@/shared/api';
+import { type Release } from '@/shared/api';
 
 /** What the pages need. */
 export type PageDeps = {
@@ -40,16 +40,16 @@ const writePreview = ({ kind, title, artist, cover }: Release) => {
 };
 
 /**
- * Creates the app that serves `/song/:id` and `/album/:id`: the same HTML as
- * the rest of the site, with the title and cover that messaging apps show when
- * the address is shared. They don't run scripts, so the SPA can't do it.
+ * Creates the app that serves shared pages, `/:shareId`: the same HTML as the
+ * rest of the site, with the title and cover that messaging apps show when the
+ * address is shared. They don't run scripts, so the SPA can't do it.
  *
  * @param deps - The music service and the HTML.
  */
 export function createPages({ music, html, onUnexpectedError }: PageDeps) {
-  const answer = async (c: Context, kind: ReleaseKind, id: string) => {
+  const answer = async (c: Context, shareId: string) => {
     try {
-      const release = await music.getRelease(kind, id);
+      const release = await music.getSharedRelease(shareId);
       cache(c, 'stable');
       return c.html(html.replace(PREVIEW, () => writePreview(release)));
     } catch (error) {
@@ -60,11 +60,7 @@ export function createPages({ music, html, onUnexpectedError }: PageDeps) {
       return c.html(html);
     }
   };
-  const app = new Hono()
-    .get('/song/:id{[0-9]+}', async (c) => answer(c, 'song', c.req.param('id')))
-    .get('/album/:id{[0-9]+}', async (c) =>
-      answer(c, 'album', c.req.param('id')),
-    );
-  app.notFound((c) => c.html(html, 404));
-  return app;
+  return new Hono().get('/:shareId', async (c) =>
+    answer(c, c.req.param('shareId')),
+  );
 }

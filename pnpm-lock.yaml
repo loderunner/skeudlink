@@ -175,15 +175,15 @@ importers:
       '@vercel/blob':
         specifier: 3.0.1
         version: 3.0.1
-      '@vercel/functions':
-        specifier: 4.0.8
-        version: 4.0.8
       hono:
         specifier: 4.13.13
         version: 4.13.13
       jpeg-js:
         specifier: 0.4.4
         version: 0.4.4
+      nanoid:
+        specifier: 6.0.2
+        version: 6.0.2
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1250,18 +1250,6 @@ packages:
     resolution: {integrity: sha512-Fxduw9HQo3egHqXGwLKhHLFJDFpAyAqaCRVMo8X5iCqgeMvX6YUYVhXz9pelvGlnFi/izO0x8Bh8NyvBt3/qDw==}
     engines: {node: '>= 22'}
 
-  '@vercel/functions@4.0.8':
-    resolution: {integrity: sha512-RsywMiyBhqSvBKWfxjUL6V+jiwWknMReBg6+rQQQU3zEsG8jEzDbHWGc5ZV5zQsCUDpqjhQa+FdoUI3A6k9Azw==}
-    engines: {node: '>= 22'}
-    peerDependencies:
-      '@aws-sdk/credential-provider-web-identity': '*'
-      ws: '>=8'
-    peerDependenciesMeta:
-      '@aws-sdk/credential-provider-web-identity':
-        optional: true
-      ws:
-        optional: true
-
   '@vercel/oidc@6.0.8':
     resolution: {integrity: sha512-bP/o0Uv2viZ8hy9sz+aRDszVC49Jr9Z1gGfpBuRLCJSmXVHuXa2GOE1R+zgHjw9NTEd0KwFm6GPK7KXEdWitCg==}
     engines: {node: '>= 22'}
@@ -1792,6 +1780,11 @@ packages:
   nanoid@3.3.20:
     resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==}
     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
+    hasBin: true
+
+  nanoid@6.0.2:
+    resolution: {integrity: sha512-hIvVOb9Qr1p/9CNNLOe0OlWvgx/ziTsVwKN/GDSsuArN2K0wDiafP3s0SWmsm7o2BdnyS8Z9Z64NFBUbn6ziBg==}
+    engines: {node: ^22 || ^24 || >=26}
     hasBin: true
 
   npm-normalize-package-bin@6.0.0:
@@ -2911,10 +2904,6 @@ snapshots:
     dependencies:
       execa: 5.1.1
 
-  '@vercel/functions@4.0.8':
-    dependencies:
-      '@vercel/oidc': 6.0.8
-
   '@vercel/oidc@6.0.8':
     dependencies:
       '@vercel/cli-config': 0.6.4
@@ -3325,6 +3314,8 @@ snapshots:
   minimist@1.2.8: {}
 
   nanoid@3.3.20: {}
+
+  nanoid@6.0.2: {}
 
   npm-normalize-package-bin@6.0.0: {}
 

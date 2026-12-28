@@ -19,7 +19,7 @@ export type Service = (typeof SERVICES)[number];
 export type Release = {
   /** Whether it is a song or an album. */
   kind: ReleaseKind;
-  /** Deezer ID, unique for its kind. The page's address contains it. */
+  /** Deezer ID, unique for its kind. */
   id: string;
   /** Title. */
   title: string;
@@ -63,33 +63,50 @@ export type ReleasePage = Release & {
   hue: number | null;
   /** One link per service, in display order. */
   links: ServiceLink[];
-  /** Whether someone shared the page, which keeps its links for good. */
-  saved: boolean;
 };
 
 export const releasePageSchema: z.ZodType<ReleasePage> = z.strictObject({
   ...releaseShape,
   hue: z.number().nullable().describe('OKLCH hue of the cover, if any.'),
   links: z.array(serviceLinkSchema).describe('One link per service.'),
-  saved: z
-    .boolean()
-    .describe('Whether someone shared the page, which keeps its links.'),
 });
 
-/** Body of `PUT /api/v1/songs/:id` and `PUT /api/v1/albums/:id`. */
-export type SaveRequest = {
-  /** Address of the link that led to the page. `null` when there was none. */
+/** Body of `POST /api/v1/pages`. */
+export type ShareRequest = {
+  /** Whether it is a song or an album. */
+  kind: ReleaseKind;
+  /** Deezer ID of the release. */
+  id: string;
+  /** Address of the link that led to the release. `null` without one. */
   source: string | null;
 };
 
-export const saveRequestSchema: z.ZodType<SaveRequest, SaveRequest> =
+export const shareRequestSchema: z.ZodType<ShareRequest, ShareRequest> =
   z.strictObject({
+    kind: z.enum(RELEASE_KINDS).describe('Whether it is a song or an album.'),
+    id: z
+      .string()
+      .regex(/^\d{1,20}$/)
+      .describe('Deezer ID of the release.'),
     source: z
       .url()
       .max(QUERY_LIMIT)
       .nullable()
-      .describe('Address of the link that led to the page, if any.'),
+      .describe('Address of the link that led to the release, if any.'),
   });
+
+/** A page that was just shared. */
+export type SharedPage = {
+  /** ID of the page. Its address is `/:shareId`. */
+  shareId: string;
+  /** The page. */
+  page: ReleasePage;
+};
+
+export const sharedPageSchema: z.ZodType<SharedPage> = z.strictObject({
+  shareId: z.string().describe('ID of the page. Its address is `/:shareId`.'),
+  page: releasePageSchema.describe('The page.'),
+});
 
 /** What was found for a search or a pasted link. */
 export type SearchResult = {

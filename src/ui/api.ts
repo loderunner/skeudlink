@@ -4,6 +4,9 @@ import {
   releasePageSchema,
   type SearchResult,
   searchResultSchema,
+  type SharedPage,
+  sharedPageSchema,
+  type ShareRequest,
 } from '@/shared/api';
 import { createSkeudlinkClient } from '@/shared/client';
 
@@ -48,7 +51,7 @@ export async function fetchSearch(q: string): Promise<SearchResult> {
  * @param kind - Whether it is a song or an album.
  * @param id - ID of the release.
  */
-export async function fetchRelease(
+export async function fetchPreview(
   kind: ReleaseKind,
   id: string,
 ): Promise<ReleasePage> {
@@ -57,31 +60,23 @@ export async function fetchRelease(
   return releasePageSchema.parse(await read(response));
 }
 
-/** Params of `saveRelease`. */
-export type SaveReleaseParams = {
-  /** Whether it is a song or an album. */
-  kind: ReleaseKind;
-  /** ID of the release. */
-  id: string;
-  /** Address of the link that led to the page, if any. */
-  source: string | null;
-};
+/**
+ * `POST /api/v1/pages`.
+ *
+ * @param request - What to share.
+ * @returns The new page, with its ID.
+ */
+export async function sharePage(request: ShareRequest): Promise<SharedPage> {
+  const response = await client.pages.$post({ json: request });
+  return sharedPageSchema.parse(await read(response));
+}
 
 /**
- * `PUT /api/v1/songs/:id` or `PUT /api/v1/albums/:id`. The request outlives the
- * page, since sharing often leaves for another app.
+ * `GET /api/v1/pages/:shareId`.
  *
- * @param params - The page to save.
+ * @param shareId - ID of the page.
  */
-export async function saveRelease({
-  kind,
-  id,
-  source,
-}: SaveReleaseParams): Promise<ReleasePage> {
-  const routes = kind === 'song' ? client.songs : client.albums;
-  const response = await routes[':id{[0-9]+}'].$put(
-    { param: { id }, json: { source } },
-    { init: { keepalive: true } },
-  );
+export async function fetchPage(shareId: string): Promise<ReleasePage> {
+  const response = await client.pages[':shareId'].$get({ param: { shareId } });
   return releasePageSchema.parse(await read(response));
 }

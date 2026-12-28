@@ -13,8 +13,6 @@ export {
   type ReleasePage,
   releasePageSchema,
   releaseSchema,
-  type SaveRequest,
-  saveRequestSchema,
   type SearchQuery,
   searchQuerySchema,
   type SearchResult,
@@ -23,4 +21,8 @@ export {
   type ServiceLink,
   serviceLinkSchema,
   SERVICES,
+  type SharedPage,
+  sharedPageSchema,
+  type ShareRequest,
+  shareRequestSchema,
 } from './releases';

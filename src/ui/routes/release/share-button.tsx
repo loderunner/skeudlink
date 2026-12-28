@@ -1,40 +1,59 @@
-import { CheckIcon, ExportIcon } from '@phosphor-icons/react';
+import {
+  CheckIcon,
+  CircleNotchIcon,
+  ExportIcon,
+  type Icon,
+} from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/ui/components/button';
 
-import { share, type ShareOutcome } from './share';
+import { type ShareOutcome } from './share';
 
-const LABELS = { copied: 'Link copied', failed: 'Copy the address instead' };
+const LABELS = {
+  copied: 'Link copied',
+  blocked: 'Tap again to share',
+  failed: 'That didn’t work',
+};
 
 /** Props of `ShareButton`. */
 export type ShareButtonProps = {
-  /** Called at once when the button is tapped. */
-  onShare: () => void;
+  /** Shares the page. */
+  onShare: () => Promise<ShareOutcome>;
+  /** How sharing ended just before the button appeared, if it did. */
+  initialOutcome?: ShareOutcome;
 };
 
-/** Shares the address of the current page. */
-export function ShareButton({ onShare }: ShareButtonProps) {
-  const [outcome, setOutcome] = useState<ShareOutcome>();
+/** The button that shares a page, and says how it went. */
+export function ShareButton({ onShare, initialOutcome }: ShareButtonProps) {
+  const [outcome, setOutcome] = useState<ShareOutcome>(initialOutcome);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
+    if (outcome === undefined || outcome === 'blocked') {
+      return undefined;
+    }
     const timer = setTimeout(() => setOutcome(undefined), 2500);
     return () => clearTimeout(timer);
   }, [outcome]);
 
   const start = async () => {
-    onShare();
-    const { origin, pathname } = window.location;
-    setOutcome(await share(`${origin}${pathname}`));
+    setSharing(true);
+    setOutcome(await onShare());
+    setSharing(false);
   };
 
+  let ShareIcon: Icon = outcome === 'copied' ? CheckIcon : ExportIcon;
+  if (sharing) {
+    ShareIcon = CircleNotchIcon;
+  }
   return (
-    <Button onClick={start}>
-      {outcome === 'copied' ? (
-        <CheckIcon weight="bold" className="size-5" aria-hidden="true" />
-      ) : (
-        <ExportIcon weight="bold" className="size-5" aria-hidden="true" />
-      )}
+    <Button onClick={start} disabled={sharing}>
+      <ShareIcon
+        weight="bold"
+        aria-hidden="true"
+        className={`size-5 ${sharing ? 'animate-spin' : ''}`}
+      />
       <span aria-live="polite">
         {outcome === undefined ? 'Share' : LABELS[outcome]}
       </span>

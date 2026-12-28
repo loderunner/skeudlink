@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { SWRConfig } from 'swr';
@@ -6,20 +6,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   type Release,
-  type ReleasePage as Page,
+  type ReleasePage,
   type SearchResult,
   type ServiceLink,
 } from '@/shared/api';
-import { ApiError, fetchRelease, fetchSearch, saveRelease } from '@/ui/api';
+import {
+  ApiError,
+  fetchPage,
+  fetchPreview,
+  fetchSearch,
+  sharePage,
+} from '@/ui/api';
 
-import { ReleasePage } from './release/release-page';
+import { PreviewPage } from './release/preview-page';
+import { SharedPage } from './release/shared-page';
 import { SearchPage } from './search/search-page';
 
 vi.mock('@/ui/api', { spy: true });
 
 const mockFetchSearch = vi.mocked(fetchSearch);
-const mockFetchRelease = vi.mocked(fetchRelease);
-const mockSaveRelease = vi.mocked(saveRelease);
+const mockFetchPreview = vi.mocked(fetchPreview);
+const mockFetchPage = vi.mocked(fetchPage);
+const mockSharePage = vi.mocked(sharePage);
 
 const song: Release = {
   kind: 'song',
@@ -28,9 +36,8 @@ const song: Release = {
   artist: 'Madonna',
   cover: null,
 };
-const page: Page = {
+const page: ReleasePage = {
   ...song,
-  saved: false,
   hue: 320,
   links: [
     { service: 'spotify', url: 'https://spotify/search', exact: false },
@@ -58,7 +65,8 @@ const show = (path: string) =>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route index element={<SearchPage />} />
-          <Route path="song/:id" element={<ReleasePage kind="song" />} />
+          <Route path="new" element={<PreviewPage />} />
+          <Route path=":shareId" element={<SharedPage />} />
         </Routes>
       </MemoryRouter>
     </SWRConfig>,
@@ -67,8 +75,9 @@ const show = (path: string) =>
 beforeEach(() => {
   vi.resetAllMocks();
   mockFetchSearch.mockResolvedValue({ ...nothing, songs: [song] });
-  mockSaveRelease.mockResolvedValue({ ...page, saved: true });
-  mockFetchRelease.mockResolvedValue(page);
+  mockSharePage.mockResolvedValue({ shareId: 'k7Rmq6', page });
+  mockFetchPreview.mockResolvedValue(page);
+  mockFetchPage.mockResolvedValue(page);
 });
 
 describe('SearchPage', () => {
@@ -91,14 +100,6 @@ describe('SearchPage', () => {
     expect(
       await screen.findByRole('link', { name: 'Spotify' }),
     ).toHaveAttribute('href', source.url);
-    expect(mockSaveRelease).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: 'Share' }));
-    expect(mockSaveRelease).toHaveBeenCalledExactlyOnceWith({
-      kind: 'song',
-      id: '1',
-      source: source.url,
-    });
   });
 
   it('says when nothing is found', async () => {
@@ -116,13 +117,89 @@ describe('SearchPage', () => {
   });
 });
 
-describe('ReleasePage', () => {
-  afterEach(() => {
-    Reflect.deleteProperty(navigator, 'share');
+const mockShare = vi.fn<(data: ShareData) => Promise<void>>();
+
+const addShareMenu = () => {
+  Object.defineProperty(navigator, 'share', {
+    value: mockShare,
+    configurable: true,
+  });
+};
+
+afterEach(() => {
+  Reflect.deleteProperty(navigator, 'share');
+});
+
+describe('PreviewPage', () => {
+  const url = `${window.location.origin}/k7Rmq6`;
+
+  const preview = async (link = 'https://open.spotify.com/track/1') => {
+    mockFetchSearch.mockResolvedValue({ ...nothing, match: song, source });
+    show(`/?q=${encodeURIComponent(link)}`);
+    return screen.findByRole('button', { name: 'Share' });
+  };
+
+  it('creates a page only when it is shared, then becomes it', async () => {
+    addShareMenu();
+    mockShare.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    const button = await preview();
+    expect(mockSharePage).not.toHaveBeenCalled();
+
+    await user.click(button);
+    expect(mockSharePage).toHaveBeenCalledExactlyOnceWith({
+      kind: 'song',
+      id: '1',
+      source: source.url,
+    });
+    expect(mockShare).toHaveBeenCalledExactlyOnceWith({ url });
+
+    // Sharing the new page again doesn't create another one.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(mockShare).toHaveBeenCalledTimes(2);
+    expect(mockSharePage).toHaveBeenCalledOnce();
+    expect(mockFetchPage).not.toHaveBeenCalled();
   });
 
+  it('copies the address without a share menu', async () => {
+    const user = userEvent.setup();
+    await user.click(await preview());
+    expect(await screen.findByText('Link copied')).toBeVisible();
+    expect(await navigator.clipboard.readText()).toBe(url);
+  });
+
+  it('asks for another tap when the browser blocks the menu', async () => {
+    addShareMenu();
+    mockShare.mockRejectedValueOnce(new DOMException('', 'NotAllowedError'));
+    mockShare.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    await user.click(await preview());
+    await user.click(await screen.findByText('Tap again to share'));
+    expect(await screen.findByText('Share')).toBeVisible();
+    expect(mockSharePage).toHaveBeenCalledOnce();
+  });
+
+  it('shares nothing when the page cannot be created', async () => {
+    addShareMenu();
+    mockSharePage.mockRejectedValue(new ApiError(500));
+    const user = userEvent.setup();
+    await user.click(await preview());
+    expect(await screen.findByText('That didn’t work')).toBeVisible();
+    expect(mockShare).not.toHaveBeenCalled();
+  });
+
+  it('goes back to the search when there is nothing to preview', () => {
+    show('/new');
+    expect(screen.getByRole('textbox')).toBeVisible();
+  });
+});
+
+describe('SharedPage', () => {
   it('links to every service, and says which ones search', async () => {
-    show('/song/1');
+    show('/k7Rmq6');
     expect(
       await screen.findByRole('link', { name: 'Search on Spotify' }),
     ).toHaveAttribute('href', 'https://spotify/search');
@@ -136,39 +213,17 @@ describe('ReleasePage', () => {
   });
 
   it('has nothing to retry when it does not exist', async () => {
-    mockFetchRelease.mockRejectedValue(new ApiError(404));
-    show('/song/1');
+    mockFetchPage.mockRejectedValue(new ApiError(404));
+    show('/k7Rmq6');
     expect(await screen.findByText('Nothing here.')).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('shares even if saving fails', async () => {
-    mockSaveRelease.mockRejectedValue(new ApiError(500));
-    const user = userEvent.setup();
-    show('/song/1');
-    await user.click(await screen.findByRole('button', { name: 'Share' }));
-    expect(await screen.findByText('Link copied')).toBeVisible();
-  });
-
-  it('copies the address without a share menu', async () => {
-    const user = userEvent.setup();
-    show('/song/1');
-    await user.click(await screen.findByRole('button', { name: 'Share' }));
-    expect(await screen.findByText('Link copied')).toBeVisible();
-    expect(await navigator.clipboard.readText()).toBe(
-      new URL(window.location.pathname, window.location.origin).href,
-    );
-  });
-
-  it('opens the share menu, and says nothing when it is closed', async () => {
-    const mockShare = vi.fn<(data: ShareData) => Promise<void>>();
+  it('says nothing when the share menu is closed', async () => {
+    addShareMenu();
     mockShare.mockRejectedValue(new DOMException('', 'AbortError'));
-    Object.defineProperty(navigator, 'share', {
-      value: mockShare,
-      configurable: true,
-    });
     const user = userEvent.setup();
-    show('/song/1');
+    show('/k7Rmq6');
     await user.click(await screen.findByRole('button', { name: 'Share' }));
     expect(mockShare).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: 'Share' })).toBeVisible();

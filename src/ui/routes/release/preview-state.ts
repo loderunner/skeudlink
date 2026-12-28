@@ -7,15 +7,18 @@ import {
   serviceLinkSchema,
 } from '@/shared/api';
 
-/** What the search passes to a release's page, in the browser's history. */
-export type PageState = {
+/**
+ * What the search passes to the preview, in the browser's history. It survives a
+ * refresh, but means nothing to anyone else.
+ */
+export type PreviewState = {
   /** The release. */
   release: Release;
   /** The pasted link that led to it. `null` when there was none. */
   source: ServiceLink | null;
 };
 
-export const pageStateSchema: z.ZodType<PageState> = z.strictObject({
+export const previewStateSchema: z.ZodType<PreviewState> = z.strictObject({
   release: releaseSchema,
   source: serviceLinkSchema.nullable(),
 });

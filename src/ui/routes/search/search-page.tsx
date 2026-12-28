@@ -6,7 +6,7 @@ import { type SearchResult } from '@/shared/api';
 import { fetchSearch } from '@/ui/api';
 import { Button } from '@/ui/components/button';
 import { Message } from '@/ui/components/message';
-import { type PageState } from '@/ui/routes/release/page-state';
+import { type PreviewState } from '@/ui/routes/release/preview-state';
 
 import { Results } from './results';
 import { SearchForm } from './search-form';
@@ -37,7 +37,7 @@ function Outcome({ result, failed, onRetry }: OutcomeProps) {
 
 /**
  * The search field, and its results once `?q=` is set. A link to a release goes
- * straight to its page.
+ * straight to the preview of its page.
  */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -54,8 +54,11 @@ export function SearchPage() {
   }, []);
 
   if (match !== null) {
-    const state: PageState = { release: match, source: data?.source ?? null };
-    return <Navigate to={`/${match.kind}/${match.id}`} state={state} replace />;
+    const state: PreviewState = {
+      release: match,
+      source: data?.source ?? null,
+    };
+    return <Navigate to="/new" state={state} replace />;
   }
   return (
     <main

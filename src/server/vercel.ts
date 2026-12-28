@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
 
 import { getRequestListener } from '@hono/node-server';
-import { dangerouslyDeleteByTag } from '@vercel/functions';
 
 import { createApiV1 } from './api';
 import { createMusicFromEnv } from './music';
 import { createPages } from './page';
-import { createBlobStore } from './saved-pages';
+import { createBlobStore } from './shared-pages';
 
 // Preview deployments share the store with production, but not the pages.
 const environment = process.env.VERCEL_ENV ?? 'development';
@@ -21,7 +20,6 @@ const html = readFileSync(new URL('./page.html', import.meta.url), 'utf8');
 
 const api = createApiV1({
   music,
-  purge: async (tag) => dangerouslyDeleteByTag(tag),
   onUnexpectedError,
 });
 const pages = createPages({ music, html, onUnexpectedError });
@@ -31,7 +29,7 @@ const route = (request: Request) =>
     ? api.fetch(request)
     : pages.fetch(request);
 
-/** The Vercel Function behind `/api/*`, `/song/*` and `/album/*`. */
+/** The Vercel Function behind `/api/*`, and shared pages. */
 const handler = getRequestListener(route);
 
 export default handler;

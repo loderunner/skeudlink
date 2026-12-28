@@ -8,7 +8,7 @@ const output = new URL('./.vercel/output/', import.meta.url);
 const write = async (path: string, value: unknown) =>
   writeFile(new URL(path, output), JSON.stringify(value, null, 2));
 
-// The function fills in the previews of `/song/*` and `/album/*`.
+// The function fills in the previews of shared pages.
 await copyFile(
   new URL('static/index.html', output),
   new URL('functions/api.func/page.html', output),
@@ -34,7 +34,9 @@ await write('config.json', {
       headers: { 'Cache-Control': 'public, max-age=31536000, immutable' },
       continue: true,
     },
-    { src: '/(api|song|album)/.*', dest: '/api' },
+    { src: '/api/.*', dest: '/api' },
+    // Shared pages. `src/server/shared-pages/share-id.ts` makes their IDs.
+    { src: '/[0-9A-Za-z]{6}', dest: '/api' },
     { handle: 'filesystem' },
     // A missing asset must be a 404, not the page.
     {
