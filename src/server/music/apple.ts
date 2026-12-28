@@ -30,8 +30,11 @@ const responseSchema = z.object({ results: z.array(z.unknown()) });
 
 type Candidate = Clue & { url: string };
 
-const clean = (address: string) => {
+// On this host, Apple sends visitors to the store of their own country. The
+// address must still name a country where the release exists.
+const localize = (address: string) => {
   const url = new URL(address);
+  url.host = 'geo.music.apple.com';
   url.searchParams.delete('uo');
   return url.href;
 };
@@ -45,7 +48,7 @@ const toCandidate = (result: unknown): Candidate[] => {
         title: trackName,
         artist: artistName,
         duration: trackTimeMillis === undefined ? null : trackTimeMillis / 1000,
-        url: clean(trackViewUrl),
+        url: localize(trackViewUrl),
       },
     ];
   }
@@ -57,7 +60,7 @@ const toCandidate = (result: unknown): Candidate[] => {
         title: collectionName,
         artist: artistName,
         duration: null,
-        url: clean(collectionViewUrl),
+        url: localize(collectionViewUrl),
       },
     ];
   }

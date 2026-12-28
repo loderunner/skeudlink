@@ -253,7 +253,7 @@ describe('the site', () => {
       });
       expect(await links(await get('/songs/1', env))).toEqual([
         ['spotify', true, 'https://open.spotify.com/track/abc'],
-        ['apple', true, 'https://music.apple.com/us/album/x/1?i=2'],
+        ['apple', true, 'https://geo.music.apple.com/us/album/x/1?i=2'],
         ['youtube', true, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'],
         ['deezer', true, 'https://www.deezer.com/track/1'],
       ]);
@@ -265,9 +265,9 @@ describe('the site', () => {
         'itunes.apple.com/search': new Response(null, { status: 403 }),
       });
       const [, song] = await links(await get('/songs/1'));
-      expect(song[2]).toBe('https://music.apple.com/us/album/x/1?i=2');
+      expect(song[2]).toBe('https://geo.music.apple.com/us/album/x/1?i=2');
       const [, found] = await links(await get('/albums/2'));
-      expect(found[2]).toBe('https://music.apple.com/us/album/x/1');
+      expect(found[2]).toBe('https://geo.music.apple.com/us/album/x/1');
     });
 
     it('asks Apple again when it refuses once', async () => {

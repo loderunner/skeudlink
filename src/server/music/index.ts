@@ -17,7 +17,7 @@ export type MusicEnv = {
   SPOTIFY_CLIENT_SECRET?: string;
   /** YouTube Data API key. */
   YOUTUBE_API_KEY?: string;
-  /** Two-letter country of the Apple Music store to link to. Default: `us`. */
+  /** Two-letter country of the Apple Music store to search. Default: `us`. */
   APPLE_MUSIC_COUNTRY?: string;
 };
 

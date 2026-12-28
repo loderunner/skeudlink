@@ -60,6 +60,8 @@ Deezer is the catalog: its API needs no key, and gives every release its ID.
   Spotify and YouTube.
 - Without a key, Spotify's links are read from the page of its embedded player.
   It isn't a documented API and may change.
+- Apple Music links are on `geo.music.apple.com`, which sends visitors to their
+  own country's store. Pages are cached, so the server can't choose for them.
 - Odesli (song.link) retired its public API in July 2026. Don't use it.
 - `src/server/shared-pages/` keeps the pages, one blob each, written once. A
   blob only has exact links; the others are looked for again when the page is

@@ -27,7 +27,7 @@ cache.
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | Spotify links open a search. [Create an app][spotify]; its owner needs Spotify Premium                   |
 | `YOUTUBE_API_KEY`                            | YouTube links open a search. [Enable the YouTube Data API][youtube]; a key has a daily limit of searches |
-| `APPLE_MUSIC_COUNTRY`                        | Apple Music links open the US store. Use a two-letter country, such as `fr`                              |
+| `APPLE_MUSIC_COUNTRY`                        | Releases are looked for in the US store. Use a two-letter country, such as `fr`                          |
 
 [spotify]: https://developer.spotify.com/dashboard
 [youtube]: https://console.cloud.google.com/apis/library/youtube.googleapis.com
