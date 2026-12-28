@@ -169,6 +169,24 @@ importers:
       '@fontsource-variable/gabarito':
         specifier: 6.0.0
         version: 6.0.0
+      '@fontsource-variable/noto-sans':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource-variable/noto-sans-jp':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource-variable/noto-sans-kr':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource-variable/noto-sans-sc':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource-variable/noto-sans-thai':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource-variable/rubik':
+        specifier: 6.0.0
+        version: 6.0.0
       '@hono/node-server':
         specifier: 2.1.5
         version: 2.1.5(hono@4.13.13)
@@ -571,6 +589,24 @@ packages:
 
   '@fontsource-variable/gabarito@6.0.0':
     resolution: {integrity: sha512-IN/BAAkPkBMyVUvlE+abc/rVHFctQQgOViJtjvDubX369nPmrybDFkXvW9r64W+aVgm+E8Xwr6l3HLo9U6+auA==}
+
+  '@fontsource-variable/noto-sans-jp@6.0.0':
+    resolution: {integrity: sha512-REF7DsBPeqQQQTVAngz/1Bg16+aPirMq9KcZogW1hdYk3tRHJXpSPl3h+xOQmtN7LDmV9hRVfZA1yUQBfwbiuw==}
+
+  '@fontsource-variable/noto-sans-kr@6.0.0':
+    resolution: {integrity: sha512-VSIR5HusAQnnUwDJNTP1ZwSo4D5Imot8/m5mp1hxnThLCuhVPgACty6VXLI6iaAPh+io2YZE7h6ayfE3aB4Nmg==}
+
+  '@fontsource-variable/noto-sans-sc@6.0.0':
+    resolution: {integrity: sha512-7ukq47X81+lp2uwxGYx6dETci1sVB0NifOSPudREu93I00wl4BWDehfxy9s3PKLniLbu/xQefFqWTbbMC8mZrg==}
+
+  '@fontsource-variable/noto-sans-thai@6.0.0':
+    resolution: {integrity: sha512-vLLGlQiM5XrOwks2ZmIEFqKtJr+vkhJzzjw+DgDT0PHNR8+7a+0K09i+FXkXW76fZLAsXe1pAD00K0XVwcNwIw==}
+
+  '@fontsource-variable/noto-sans@6.0.0':
+    resolution: {integrity: sha512-fww9BuRXNVZvC0clVIkEo4wNAAuE0evMGOzm8/ZgETjBh0a1GUHLfImlFGvUlopL+6Fu6hGCr2i4dctNTB68DA==}
+
+  '@fontsource-variable/rubik@6.0.0':
+    resolution: {integrity: sha512-qw1Pky8ivv3Gj7Uf3XXAyboB9T10JE6oG7SmRKGv9ry1TJsEjzOqAf/ZX0t+rCp85Gqav1WvhhPtHtLXGSxwNA==}
 
   '@hono/node-server@2.1.5':
     resolution: {integrity: sha512-MgP/I06GdvsilDspMk/qmRzpk8LOUStP6jFAbSRi40W09DhoyUn+Mj7eyKICPqeYKybOjVFLVIAQzvu1bfIa7Q==}
@@ -2569,6 +2605,18 @@ snapshots:
   '@floating-ui/utils@0.2.13': {}
 
   '@fontsource-variable/gabarito@6.0.0': {}
+
+  '@fontsource-variable/noto-sans-jp@6.0.0': {}
+
+  '@fontsource-variable/noto-sans-kr@6.0.0': {}
+
+  '@fontsource-variable/noto-sans-sc@6.0.0': {}
+
+  '@fontsource-variable/noto-sans-thai@6.0.0': {}
+
+  '@fontsource-variable/noto-sans@6.0.0': {}
+
+  '@fontsource-variable/rubik@6.0.0': {}
 
   '@hono/node-server@2.1.5(hono@4.13.13)':
     dependencies:

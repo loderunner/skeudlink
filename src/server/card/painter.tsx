@@ -4,13 +4,14 @@ import { initSync, Renderer } from '@takumi-rs/wasm';
 import { type ReleasePage } from '@/shared/api';
 
 import { Card, CARD_HEIGHT, CARD_WIDTH } from './card';
+import { createFonts, type ReadFont } from './fonts';
 
 /** Files that drawing needs. */
 export type CardAssets = {
   /** Takumi, compiled to WebAssembly. */
   wasm: Uint8Array;
-  /** The font, in one file or several that complete each other. */
-  fonts: Uint8Array[];
+  /** Reads the fonts. */
+  readFont: ReadFont;
 };
 
 /**
@@ -27,19 +28,9 @@ export type PaintCard = (
 // Stands for the cover's bytes.
 const COVER = 'cover';
 
-// A letter that the font doesn't have: it only has Latin ones.
-const FOREIGN = /[^\p{Script=Latin}\P{L}]/u;
-
-// Half of a title would be worse than none: the app writes it under the card.
-const keepReadable = (text: string) => (FOREIGN.test(text) ? '' : text);
-
-const createRenderer = async ({ wasm, fonts }: CardAssets) => {
+const load = ({ wasm, readFont }: CardAssets) => {
   initSync({ module: wasm });
-  const renderer = new Renderer();
-  for (const data of fonts) {
-    await renderer.registerFont({ name: 'Gabarito', data });
-  }
-  return renderer;
+  return { renderer: new Renderer(), fonts: createFonts(readFont) };
 };
 
 /**
@@ -48,19 +39,26 @@ const createRenderer = async ({ wasm, fonts }: CardAssets) => {
  * @param loadAssets - Reads the files. Called once.
  */
 export function createCardPainter(loadAssets: () => CardAssets): PaintCard {
-  let renderer: Promise<Renderer> | undefined;
+  let tools: ReturnType<typeof load> | undefined;
   return async (page, cover) => {
-    renderer ??= createRenderer(loadAssets());
-    const { title, artist } = page;
-    const readable = {
-      ...page,
-      title: keepReadable(title),
-      artist: keepReadable(artist),
+    tools ??= load(loadAssets());
+    const { renderer, fonts } = tools;
+    // Half of a title would be worse than none: the app writes it anyway.
+    const keepDrawable = (text: string) => {
+      const composed = text.normalize('NFC');
+      return fonts.drawable(composed) ? composed : '';
     };
+    const title = keepDrawable(page.title);
+    const artist = keepDrawable(page.artist);
     const { node } = await fromJsx(
-      <Card page={readable} cover={cover === null ? null : COVER} />,
+      <Card
+        page={{ ...page, title, artist }}
+        cover={cover === null ? null : COVER}
+        families={fonts.chooseFamilies(`${title} ${artist}`)}
+      />,
     );
-    return (await renderer).render(node, {
+    return renderer.render(node, {
+      fonts: fonts.slices,
       width: CARD_WIDTH,
       height: CARD_HEIGHT,
       images:

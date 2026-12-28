@@ -27,13 +27,15 @@ export type CardProps = {
   page: ReleasePage;
   /** Address of the cover. `null` to show the record only. */
   cover: string | null;
+  /** Font families, in order. */
+  families: string[];
 };
 
 /**
  * The image that messaging apps show for a shared page. It looks like the page:
  * the cover, with a record sticking out. It is drawn by Takumi, not a browser.
  */
-export function Card({ page, cover }: CardProps) {
+export function Card({ page, cover, families }: CardProps) {
   const { title, artist, hue, links } = page;
   const colors = createColors(hue);
   const record = [
@@ -49,7 +51,7 @@ export function Card({ page, cover }: CardProps) {
         height: '100%',
         backgroundColor: colors.page,
         color: colors.ink,
-        fontFamily: 'Gabarito',
+        fontFamily: families.join(', '),
       }}
     >
       <div

@@ -1,4 +1,4 @@
-import { copyFile, writeFile } from 'node:fs/promises';
+import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
 
 // Last build step: describes the site to Vercel. `vite build` has written
 // `static/` and `tsdown` has written `functions/api.func/`.
@@ -8,24 +8,31 @@ const output = new URL('./.vercel/output/', import.meta.url);
 const write = async (path: string, value: unknown) =>
   writeFile(new URL(path, output), JSON.stringify(value, null, 2));
 
-const copy = async (from: URL | string, name: string) =>
-  copyFile(new URL(from), new URL(`functions/api.func/${name}`, output));
+const copy = async (from: string, name: string) =>
+  cp(new URL(from), new URL(`functions/api.func/${name}`, output));
+
+// Fonts have files in other styles: only copy the ones that `index.css` lists.
+const copyFont = async (name: string) => {
+  const css = import.meta.resolve(`@fontsource-variable/${name}/index.css`);
+  const text = await readFile(new URL(css), 'utf8');
+  const files = [...text.matchAll(/url\(\.\/([^)]+)\)/g)].map(
+    ([, file]) => file,
+  );
+  const copyFile = async (file: string) =>
+    copy(new URL(file, css).href, `fonts/${name}/${file}`);
+  await Promise.all(['index.css', ...files].map(copyFile));
+};
 
 // The function fills in the previews of shared pages, and draws their cards.
-const font = '@fontsource-variable/gabarito/files/gabarito';
-await copy(new URL('static/index.html', output), 'page.html');
+await copy(new URL('static/index.html', output).href, 'page.html');
 await copy(
   import.meta.resolve('@takumi-rs/wasm/takumi_wasm_bg.wasm'),
   'takumi.wasm',
 );
-await copy(
-  import.meta.resolve(`${font}-latin-wght-normal.woff2`),
-  'latin.woff2',
+const fonts = await readdir(
+  new URL('./node_modules/@fontsource-variable/', import.meta.url),
 );
-await copy(
-  import.meta.resolve(`${font}-latin-ext-wght-normal.woff2`),
-  'latin-ext.woff2',
-);
+await Promise.all(fonts.map(copyFont));
 
 await write('functions/api.func/.vc-config.json', {
   runtime: 'nodejs24.x',

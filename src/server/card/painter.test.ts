@@ -9,13 +9,9 @@ import { createCardPainter } from '.';
 
 const read = (path: string) => readFileSync(new URL(import.meta.resolve(path)));
 
-const font = '@fontsource-variable/gabarito/files/gabarito';
 const paintCard = createCardPainter(() => ({
   wasm: read('@takumi-rs/wasm/takumi_wasm_bg.wasm'),
-  fonts: [
-    read(`${font}-latin-wght-normal.woff2`),
-    read(`${font}-latin-ext-wght-normal.woff2`),
-  ],
+  readFont: (path) => read(`@fontsource-variable/${path}`),
 }));
 
 const page: ReleasePage = {
@@ -97,10 +93,15 @@ describe('createCardPainter', () => {
     expect(Math.max(...channels) - Math.min(...channels)).toBeLessThan(4);
   });
 
-  it('leaves out a title in letters that the font does not have', async () => {
+  it.each(['夜に駆ける', 'Группа крови'])('draws %s', async (title) => {
+    const { readTitle } = await paint({ title, artist: '', links: [] });
+    expect(readTitle()).toBe(true);
+  });
+
+  it('leaves out a title in letters that no font has', async () => {
     const { readTitle } = await paint({
-      title: '夜に駆ける (Live)',
-      artist: 'Ночь',
+      title: 'სულიკო (Live)',
+      artist: '',
       links: [],
     });
     expect(readTitle()).toBe(false);

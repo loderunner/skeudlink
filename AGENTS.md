@@ -41,7 +41,7 @@ These are settled. Don't change them without asking.
 | Styling         | Tailwind CSS v4, tokens in `src/ui/styles.css`, all derived from `--hue`                 |
 | UI primitives   | Base UI for dialogs                                                                      |
 | Icons and fonts | `@phosphor-icons/react`, `simple-icons` for logos; `@fontsource-variable/gabarito`       |
-| Preview images  | Takumi (`@takumi-rs/wasm`), with the site's font                                         |
+| Preview images  | Takumi (`@takumi-rs/wasm`), with the site's font and Noto Sans                           |
 | Bundling        | `vite build`, `tsdown` and `vercel-output.ts` write `.vercel/output/` (Build Output API) |
 | Package manager | pnpm: always `pnpm add`/`pnpm remove`, never edit dependencies by hand. Exact versions   |
 | Checks          | Vitest, oxfmt, oxlint (type-aware), `tsc -b` with TypeScript 7                           |
@@ -96,8 +96,9 @@ it doesn't have is only known by its link, and has a `null` ID.
   it when it is first asked for, then the CDN keeps it. It is written in JSX,
   but React never renders it: Takumi draws the elements, with its own subset of
   CSS. Its colors and record repeat `src/ui/styles.css`.
-- The card's font only has Latin letters. A title in others is left out, as the
-  app writes it under the image.
+- Music is international: a card draws titles in most scripts, with the fonts in
+  `src/server/card/fonts.ts`. They are split in many files, and only those that
+  a title needs are read. A title in a script without a font is left out.
 - `share.png` and `apple-touch-icon.png` in `src/ui/public/` are renders of
   `icon.svg`.
 

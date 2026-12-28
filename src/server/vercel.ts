@@ -22,7 +22,7 @@ const readAsset = (name: string) =>
 const html = readAsset('page.html').toString();
 const paintCard = createCardPainter(() => ({
   wasm: readAsset('takumi.wasm'),
-  fonts: [readAsset('latin.woff2'), readAsset('latin-ext.woff2')],
+  readFont: (path) => readAsset(`fonts/${path}`),
 }));
 
 const api = createApiV1({
