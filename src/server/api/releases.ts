@@ -110,11 +110,9 @@ export function createPageRoutes(music: MusicService) {
     )
     .get('/:shareId', async (c) => {
       const shareId = c.req.param('shareId');
-      const opened = await music.openSharedPage(shareId);
-      const { page, temporary, complete } = opened;
+      const page = await music.getSharedPage(shareId);
       const body = releasePageSchema.parse(page);
-      const duration = temporary ? 'day' : 'stable';
-      cache(c, complete ? duration : 'brief');
+      cache(c, 'stable');
       return c.json(body, 200);
     });
 }

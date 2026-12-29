@@ -235,7 +235,6 @@ export function createSpotify({
   });
 
   return {
-    temporary: api !== undefined,
     describe: async ({ kind, id }) =>
       ask(
         async (spotify) => spotify.describe(kind, id),

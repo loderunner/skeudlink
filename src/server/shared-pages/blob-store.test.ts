@@ -5,7 +5,7 @@ import { type ReleasePage } from '@/shared/api';
 
 import { createBlobStore } from './blob-store';
 import { createShareId, validShareId } from './share-id';
-import { parseFile, type SavedPage, serializeFile } from './store';
+import { serializeFile } from './store';
 
 vi.mock('@vercel/blob', { spy: true });
 
@@ -21,7 +21,6 @@ const page: ReleasePage = {
   hue: null,
   links: [{ service: 'deezer', url: 'https://deezer/1', exact: true }],
 };
-const saved: SavedPage = { page, temporary: ['spotify'] };
 
 const metadata = {
   url: '',
@@ -46,11 +45,11 @@ describe('createBlobStore', () => {
     it('reads a private blob', async () => {
       mockGet.mockResolvedValueOnce({
         statusCode: 200,
-        stream: new Blob([serializeFile(saved)]).stream(),
+        stream: new Blob([serializeFile(page)]).stream(),
         headers: new Headers(),
         blob: metadata,
       });
-      expect(await store.read('k7Rmq6')).toEqual(saved);
+      expect(await store.read('k7Rmq6')).toEqual(page);
       expect(mockGet).toHaveBeenCalledExactlyOnceWith(
         'production/k7Rmq6.json',
         { access: 'private' },
@@ -71,10 +70,10 @@ describe('createBlobStore', () => {
   describe('create', () => {
     it('writes a private blob, without overwriting', async () => {
       mockPut.mockResolvedValueOnce(metadata);
-      await store.create('k7Rmq6', saved);
+      await store.create('k7Rmq6', page);
       expect(mockPut).toHaveBeenCalledExactlyOnceWith(
         'production/k7Rmq6.json',
-        serializeFile(saved),
+        serializeFile(page),
         expect.objectContaining({
           access: 'private',
           allowOverwrite: false,
@@ -82,13 +81,6 @@ describe('createBlobStore', () => {
         }),
       );
     });
-  });
-});
-
-describe('parseFile', () => {
-  it('reads files from before some links were temporary', () => {
-    const text = JSON.stringify({ version: 1, page });
-    expect(parseFile(text)).toEqual({ page, temporary: [] });
   });
 });
 

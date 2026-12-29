@@ -24,7 +24,6 @@ import {
 } from '@/ui/api';
 
 import { PreviewPage } from './release/preview-page';
-import { applyEdit } from './release/preview-state';
 import { SharedPage } from './release/shared-page';
 import { SearchPage } from './search/search-page';
 
@@ -65,7 +64,6 @@ const live: Candidate = {
 const found: PreviewLink = {
   service: 'spotify',
   url: null,
-  temporary: false,
   searchURL: 'https://spotify/search',
   missing: false,
   candidates: null,
@@ -216,9 +214,9 @@ describe('PreviewPage', () => {
     expect(screen.getByText('Not found')).toBeVisible();
     await user.click(button);
     expect(chosen()).toEqual([
-      { service: 'spotify', url: source.url, temporary: false },
-      { service: 'apple', url: 'https://apple/1', temporary: false },
-      { service: 'youtube', url: 'https://youtube/1', temporary: false },
+      { service: 'spotify', url: source.url },
+      { service: 'apple', url: 'https://apple/1' },
+      { service: 'youtube', url: 'https://youtube/1' },
     ]);
   });
 
@@ -233,9 +231,7 @@ describe('PreviewPage', () => {
     expect(button).toBeDisabled();
     await tick('Deezer');
     await user.click(button);
-    expect(chosen()).toEqual([
-      { service: 'deezer', url: null, temporary: false },
-    ]);
+    expect(chosen()).toEqual([{ service: 'deezer', url: null }]);
   });
 
   it('links to another version that was found', async () => {
@@ -249,11 +245,7 @@ describe('PreviewPage', () => {
     );
     expect(mockFetchCandidates).not.toHaveBeenCalled();
     await user.click(button);
-    expect(chosen()).toContainEqual({
-      service: 'youtube',
-      url: live.url,
-      temporary: false,
-    });
+    expect(chosen()).toContainEqual({ service: 'youtube', url: live.url });
   });
 
   it('searches a service that was not searched yet', async () => {
@@ -288,21 +280,6 @@ describe('PreviewPage', () => {
     expect(
       screen.getByRole('checkbox', { name: 'Include Deezer' }),
     ).toBeChecked();
-  });
-
-  it('saves a temporary link only once someone chooses it', async () => {
-    const url = 'https://spotify/1';
-    const link: PreviewLink = { ...found, url, temporary: true };
-    expect(applyEdit(link)).toMatchObject({ url, temporary: true });
-    const other = 'https://spotify/2';
-    expect(applyEdit(link, { url: other })).toMatchObject({
-      url: other,
-      temporary: false,
-    });
-    expect(applyEdit(link, { url: null })).toMatchObject({
-      exact: false,
-      temporary: false,
-    });
   });
 
   it('creates a page only when it is shared, then becomes it', async () => {

@@ -16,9 +16,7 @@ These are settled. Don't change them without asking.
 - Before it is shared, a page is only a preview, local to the browser.
 - **Share** creates the page. Nothing else writes anything. Each share is
   unique: sharing the same song again makes another page. There is no lookup.
-- A shared page's links never change, except those that a service forbids
-  saving: they are found again when the page is opened, and open the same
-  release.
+- A shared page's links never change.
 - The preview is where the page is prepared: leave services out, choose another
   version, paste a link. Every service starts included, except where the release
   is missing. The shared page has none of these controls.
@@ -85,11 +83,7 @@ it doesn't have is only known by its link, and has a `null` ID.
   own country's store. Pages are cached, so the server can't choose for them.
 - Odesli (song.link) retired its public API in July 2026. Don't use it.
 - `src/server/shared-pages/` keeps the pages, one blob each, written once. A
-  blob has everything the page shows, so opening it asks no service, except for
-  temporary links.
-- A link is `temporary` when a service's terms forbid saving what it finds:
-  that's the case of Spotify's API. The blob has a search instead, and the name
-  of the service. Links that people paste or pick are saved.
+  blob has everything the page shows, so opening it asks no service.
 - The preview is at `/new`, and its content is in the browser's history: it
   survives a refresh, but its address leads nobody else anywhere.
 - The share menu needs a recent tap, and the page must exist before its address
@@ -98,9 +92,8 @@ it doesn't have is only known by its link, and has a `null` ID.
   each one opens music on its service, and writes its address again.
 - YouTube allows 100 searches a day, so the preview already contains what a
   service found. The picker only searches where `candidates` is `null`.
-- Vercel's CDN caches a shared page for a month, or a day with temporary links,
-  and a preview for a day, or for five minutes if a service failed. A deployment
-  empties the cache.
+- Vercel's CDN caches a shared page for a month, and a preview for a day, or for
+  five minutes if a service failed. A deployment empties the cache.
 - `src/server/page/` serves `/:shareId`: the built `index.html` with a title and
   an image, for messaging apps. The development server doesn't.
 - That image is the page's card, `/:shareId/card.jpg`. `src/server/card/` draws

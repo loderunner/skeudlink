@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -480,7 +480,6 @@ describe('the site', () => {
       expect(found.get('spotify')).toEqual({
         service: 'spotify',
         url: null,
-        temporary: false,
         searchURL: 'https://open.spotify.com/search/Madonna%20Hung%20Up%20%3C3',
         missing: false,
         candidates: null,
@@ -700,35 +699,15 @@ describe('the site', () => {
       );
     });
 
-    describe('with a link that must not be saved', () => {
+    it('saves a link that Spotify found', async () => {
+      serve(spotifyAnswers);
       const url = 'https://open.spotify.com/track/abc';
-      const links = [{ service: 'spotify', url, temporary: true }];
-
-      it('shows it, but saves a search', async () => {
-        const response = await share({ links });
-        const { shareId, page } = sharedPageSchema.parse(await response.json());
-        expect(page.links).toEqual([{ service: 'spotify', url, exact: true }]);
-
-        const [file] = await readdir(directory);
-        const saved = await readFile(join(directory, file), 'utf8');
-        expect(saved).not.toContain(url);
-
-        serve(spotifyAnswers);
-        const opened = await get(`/pages/${shareId}`, spotifyEnv);
-        const found = releasePageSchema.parse(await opened.json());
-        expect(found.links).toEqual(page.links);
-        expect(opened.headers.get('cache-control')).toContain('s-maxage=86400');
-      });
-
-      it('opens a search for a while when it cannot be found again', async () => {
-        const response = await share({ links });
-        const { shareId } = sharedPageSchema.parse(await response.json());
-        mockFetch.mockRejectedValue(new TypeError('fetch failed'));
-        const opened = await get(`/pages/${shareId}`, spotifyEnv);
-        const { links: found } = releasePageSchema.parse(await opened.json());
-        expect(found[0].exact).toBe(false);
-        expect(opened.headers.get('cache-control')).toContain('s-maxage=300');
-      });
+      const response = await share({ links: [{ service: 'spotify', url }] });
+      const { shareId } = sharedPageSchema.parse(await response.json());
+      mockFetch.mockRejectedValue(new TypeError('fetch failed'));
+      const opened = await get(`/pages/${shareId}`, spotifyEnv);
+      const { links } = releasePageSchema.parse(await opened.json());
+      expect(links).toEqual([{ service: 'spotify', url, exact: true }]);
     });
 
     it('shares nothing that does not exist', async () => {

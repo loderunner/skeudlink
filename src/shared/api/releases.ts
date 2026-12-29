@@ -125,8 +125,6 @@ export type PreviewLink = {
   service: Service;
   /** Address of the release. `null` when there is no certain match. */
   url: string | null;
-  /** Whether the service's terms forbid saving the address. */
-  temporary: boolean;
   /** Address of a search for the release. */
   searchURL: string;
   /** Whether the service answered that it has nothing like it. */
@@ -138,7 +136,6 @@ export type PreviewLink = {
 export const previewLinkSchema: z.ZodType<PreviewLink> = z.strictObject({
   service: z.enum(SERVICES).describe('The service.'),
   url: z.string().nullable().describe('Address of the release, if certain.'),
-  temporary: z.boolean().describe('Whether the address must not be saved.'),
   searchURL: z.string().describe('Address of a search for the release.'),
   missing: z.boolean().describe('Whether the service has nothing like it.'),
   candidates: z
@@ -167,8 +164,6 @@ export type ChosenLink = {
   service: Service;
   /** Address of the release there. `null` to link to a search. */
   url: string | null;
-  /** Whether to find the address again on each visit, rather than save it. */
-  temporary?: boolean;
 };
 
 /** Body of `POST /api/v1/pages`. */
@@ -203,10 +198,6 @@ export const shareRequestSchema: z.ZodType<ShareRequest, ShareRequest> = z
           url: addressSchema
             .nullable()
             .describe('Address of the release. `null` to link to a search.'),
-          temporary: z
-            .boolean()
-            .optional()
-            .describe('Whether to find the address again on each visit.'),
         }),
       )
       .min(1)

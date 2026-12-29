@@ -23,8 +23,8 @@ export function createBlobStore(prefix: string): PageStore {
         ? null
         : parseFile(await new Response(result.stream).text());
     },
-    create: async (shareId, saved) => {
-      await put(`${prefix}/${shareId}.json`, serializeFile(saved), {
+    create: async (shareId, page) => {
+      await put(`${prefix}/${shareId}.json`, serializeFile(page), {
         access: 'private',
         contentType: 'application/json',
         addRandomSuffix: false,

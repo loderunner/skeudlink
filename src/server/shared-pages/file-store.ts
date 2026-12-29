@@ -29,15 +29,11 @@ export function createFileStore(directory: string): PageStore {
         throw error;
       }
     },
-    create: async (shareId, saved) => {
+    create: async (shareId, page) => {
       await mkdir(directory, { recursive: true });
-      await writeFile(
-        join(directory, `${shareId}.json`),
-        serializeFile(saved),
-        {
-          flag: 'wx',
-        },
-      );
+      await writeFile(join(directory, `${shareId}.json`), serializeFile(page), {
+        flag: 'wx',
+      });
     },
   };
 }

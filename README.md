@@ -6,7 +6,7 @@ Deezer, SoundCloud or Bandcamp, choose what each service opens, and share the
 page you get.
 
 **Share** creates the page, at a short address such as `skeud.link/k7Rmq6`. Each
-share gets its own address, and always opens the same release.
+share gets its own address, and its links never change.
 
 ## Deploy to Vercel
 
@@ -48,10 +48,6 @@ search instead, set `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`:
 
 `SPOTIFY_COUNTRY` is the country where releases must be available, such as `FR`.
 By default, it is `US`.
-
-Spotify forbids saving what its API finds. A page only saves that Spotify has
-the release, finds the link again when it is opened, and keeps it for a day or
-two.
 
 If a page asks for a Vercel login, use the production address, or turn off
 **Deployment Protection** in the project's settings.
