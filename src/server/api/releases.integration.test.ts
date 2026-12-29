@@ -1,4 +1,3 @@
-import { generateKeyPairSync, verify } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -380,78 +379,6 @@ describe('the site', () => {
         artist_name: 'Madonna, Stuart Price',
         release_name: 'Confessions on a Dance Floor',
         track_name: "Hung Up (We're Waiting)",
-      });
-    });
-
-    describe('with an Apple Music key', () => {
-      const { privateKey, publicKey } = generateKeyPairSync('ec', {
-        namedCurve: 'P-256',
-      });
-      const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
-      const key: MusicEnv = {
-        APPLE_MUSIC_TEAM_ID: 'TEAM',
-        APPLE_MUSIC_KEY_ID: 'KEY',
-        // As some dashboards store it.
-        APPLE_MUSIC_PRIVATE_KEY: String(pem).replaceAll('\n', String.raw`\n`),
-      };
-      const song = {
-        attributes: {
-          name: 'Hung Up <3',
-          artistName: 'Madonna',
-          durationInMillis: 337_000,
-          url: 'https://music.apple.com/us/album/x/1?i=2',
-        },
-      };
-      const catalog = 'api.music.apple.com/v1/catalog/us';
-
-      it('finds a song by its code, with a signed request', async () => {
-        serve({ [`${catalog}/songs`]: { data: [song] } });
-        const [, apple] = await links(await get('/songs/1', key));
-        expect(apple[1]).toBe('https://geo.music.apple.com/us/album/x/1?i=2');
-
-        const { url, headers } = mockFetch.mock.calls
-          .map(([input, init]) => new Request(input, init))
-          .find((request) => request.url.includes(catalog))!;
-        expect(new URL(url).searchParams.get('filter[isrc]')).toBe(
-          'USWB10503596',
-        );
-        const token = headers.get('authorization') ?? '';
-        const [header, claims, signature] = token
-          .replace('Bearer ', '')
-          .split('.');
-        const read = (part: string): unknown =>
-          JSON.parse(Buffer.from(part, 'base64url').toString());
-        expect(read(header)).toEqual({ alg: 'ES256', kid: 'KEY' });
-        expect(read(claims)).toMatchObject({ iss: 'TEAM' });
-        const valid = verify(
-          'sha256',
-          Buffer.from(`${header}.${claims}`),
-          { key: publicKey, dsaEncoding: 'ieee-p1363' },
-          Buffer.from(signature, 'base64url'),
-        );
-        expect(valid).toBe(true);
-      });
-
-      it('searches when the code is unknown', async () => {
-        serve({
-          [`${catalog}/songs`]: { data: [] },
-          [`${catalog}/search`]: { results: { songs: { data: [song] } } },
-        });
-        const [, apple] = await links(await get('/songs/1', key));
-        expect(apple[1]).not.toBeNull();
-      });
-
-      it('finds nothing for a link that does not exist', async () => {
-        serve({ [`${catalog}/songs/7`]: new Response(null, { status: 404 }) });
-        const q = encodeURIComponent('https://music.apple.com/us/song/x/7');
-        const response = await get(`/search?q=${q}`, key);
-        expect(await response.json()).toEqual(nothing);
-      });
-
-      it('opens the page even when the key is wrong', async () => {
-        const wrong = { ...key, APPLE_MUSIC_PRIVATE_KEY: 'oops' };
-        const [, apple] = await links(await get('/songs/1', wrong));
-        expect(apple[1]).toBeNull();
       });
     });
 

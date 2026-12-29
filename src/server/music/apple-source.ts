@@ -21,7 +21,7 @@ export type AppleReleaseId = {
   country: string;
 };
 
-/** One of Apple's two APIs. */
+/** Where to find what is on Apple Music. */
 export type AppleSource = {
   /** Reads a release. `undefined` when it doesn't exist. */
   get: (release: AppleReleaseId) => Promise<AppleRelease | undefined>;

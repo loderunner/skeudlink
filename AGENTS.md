@@ -73,8 +73,8 @@ it doesn't have is only known by its link, and has a `null` ID.
 - ListenBrainz knows few songs from the last year or so: in December 2026, it
   found 45 of 48 songs from before 2025, but 1 of 11 from 2026. Test Spotify
   matching with recent songs too.
-- `apple.ts` uses the Apple Music API with a key, and the iTunes Search API
-  without one. Apple often refuses the latter to servers that share an address.
+- `apple.ts` uses the iTunes Search API, which needs no key. Apple often refuses
+  it to servers that share an address.
 - SoundCloud and Bandcamp links can be read, but not found. SoundCloud's API
   needs a paid plan, its terms forbid scraping, and both sites' `robots.txt`
   exclude their search. Don't search them.

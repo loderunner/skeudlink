@@ -14,12 +14,6 @@ export { type FoundPreview, type MusicService } from './service';
 
 /** Environment variables of the music service. All are optional. */
 export type MusicEnv = {
-  /** Team ID of an Apple developer account. */
-  APPLE_MUSIC_TEAM_ID?: string;
-  /** ID of a MusicKit key. */
-  APPLE_MUSIC_KEY_ID?: string;
-  /** Contents of the MusicKit key's `.p8` file. */
-  APPLE_MUSIC_PRIVATE_KEY?: string;
   /** YouTube Data API key. */
   YOUTUBE_API_KEY?: string;
   /** Two-letter country of the Apple Music store to search. Default: `us`. */
@@ -41,20 +35,12 @@ export function createMusicFromEnv(
   env: MusicEnv,
   store: PageStore,
 ): MusicService {
-  const teamId = read(env.APPLE_MUSIC_TEAM_ID);
-  const keyId = read(env.APPLE_MUSIC_KEY_ID);
-  const privateKey = read(env.APPLE_MUSIC_PRIVATE_KEY);
-  const key =
-    teamId === undefined || keyId === undefined || privateKey === undefined
-      ? undefined
-      : { teamId, keyId, privateKey };
   const catalog = createDeezer();
   return createMusicService({
     catalog,
     services: {
       spotify: createSpotify(),
       apple: createAppleMusic({
-        key,
         country: read(env.APPLE_MUSIC_COUNTRY)?.toLowerCase() ?? 'us',
       }),
       youtube: createYouTube(read(env.YOUTUBE_API_KEY)),
