@@ -32,7 +32,11 @@ cache.
 [youtube]: https://console.cloud.google.com/apis/library/youtube.googleapis.com
 
 SoundCloud and Bandcamp links open a search, unless someone pastes the right
-link: SoundCloud's API is for paying artists, and Bandcamp has none.
+link. Bandcamp has no search for apps. To find links on SoundCloud, set
+`SOUNDCLOUD_CLIENT_ID` and `SOUNDCLOUD_CLIENT_SECRET`: SoundCloud's
+[API guide](https://developers.soundcloud.com/docs/api/guide) explains how to
+get them with an Artist Pro plan. First, ask SoundCloud whether you may save the
+links its API finds: its terms forbid storing content.
 
 Apple Music needs no key: its links come from the iTunes API, which often
 refuses requests. A link then opens a search.

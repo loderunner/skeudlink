@@ -388,6 +388,64 @@ describe('the site', () => {
       return new Map(found.map((link) => [link.service, link]));
     };
 
+    describe('with a SoundCloud app', () => {
+      const variables: MusicEnv = {
+        SOUNDCLOUD_CLIENT_ID: 'ID',
+        SOUNDCLOUD_CLIENT_SECRET: 'SECRET',
+      };
+      const upload = {
+        title: 'Hung Up <3',
+        permalink_url: 'https://soundcloud.com/madonna/hung-up?utm_medium=api',
+        artwork_url: null,
+        duration: 337_000,
+        isrc: null,
+        metadata_artist: null,
+        user: { username: 'Madonna' },
+      };
+      const copy = {
+        ...upload,
+        permalink_url: 'https://soundcloud.com/fan/hung-up',
+        user: { username: 'Fan' },
+      };
+      const find = async (uploads: unknown[]) => {
+        serve({
+          'secure.soundcloud.com/oauth/token': {
+            access_token: 'TOKEN',
+            expires_in: 3600,
+          },
+          'api.soundcloud.com/tracks': { collection: uploads },
+        });
+        return (await readLinks('/songs/1', variables)).get('soundcloud');
+      };
+
+      it('finds a song by its title, artist and length', async () => {
+        const link = await find([copy, upload]);
+        expect(link?.url).toBe('https://soundcloud.com/madonna/hung-up');
+        expect(link?.candidates).toHaveLength(2);
+        const { url, headers } = mockFetch.mock.calls
+          .map(([input, init]) => new Request(input, init))
+          .find((request) => request.url.includes('api.soundcloud.com'))!;
+        expect(headers.get('authorization')).toBe('OAuth TOKEN');
+        expect(new URL(url).searchParams.get('q')).toBe('Madonna Hung Up <3');
+      });
+
+      it('prefers the same recording code, whatever the title', async () => {
+        const coded = { ...copy, title: 'Hung Up', isrc: 'USWB10503596' };
+        const link = await find([upload, coded]);
+        expect(link?.url).toBe('https://soundcloud.com/fan/hung-up');
+      });
+
+      it('leaves a doubt about excerpts and copies', async () => {
+        const link = await find([{ ...upload, duration: 30_000 }, copy]);
+        expect(link).toMatchObject({ url: null, missing: false });
+      });
+
+      it('opens a search when it fails', async () => {
+        const link = (await readLinks('/songs/1', variables)).get('soundcloud');
+        expect(link).toMatchObject({ url: null, missing: false });
+      });
+    });
+
     it('offers a search when it cannot tell', async () => {
       const found = await readLinks('/songs/1');
       expect(found.get('spotify')).toEqual({
