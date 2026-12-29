@@ -75,9 +75,11 @@ it doesn't have is only known by its link, and has a `null` ID.
   matching with recent songs too.
 - `apple.ts` uses the iTunes Search API, which needs no key. Apple often refuses
   it to servers that share an address.
-- SoundCloud and Bandcamp links can be read, but not found. SoundCloud's API
-  needs a paid plan, its terms forbid scraping, and both sites' `robots.txt`
-  exclude their search. Don't search them.
+- `soundcloud.ts` searches with SoundCloud's API, whose key needs a paid plan.
+  Without one, links can be read, but not found. An app gets 50 tokens every 12
+  hours, so each instance keeps its own until it expires.
+- Bandcamp links can be read, but not found. Both sites' `robots.txt` exclude
+  their search pages, so don't read those.
 - Apple Music links are on `geo.music.apple.com`, which sends visitors to their
   own country's store. Pages are cached, so the server can't choose for them.
 - Odesli (song.link) retired its public API in July 2026. Don't use it.
