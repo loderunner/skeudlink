@@ -66,10 +66,11 @@ it doesn't have is only known by its link, and has a `null` ID.
 - `matching.ts` decides whether two results are the same release. Every service
   goes through it, unless it found an ISRC or a UPC.
 - Each service is a `StreamingService`. Only YouTube's `find` needs a key.
-- Spotify's API needs a paid Premium account, so don't use it. `find` asks
-  ListenBrainz for song IDs, by title, then checks them on Spotify's embedded
-  player. It reaches an album through its songs: a song's page names its album.
-  None of these are documented APIs, and they may change.
+- `spotify.ts` uses Spotify's API with a key, whose owner needs Premium. Without
+  one, or when the API fails, `find` asks ListenBrainz for song IDs, by title,
+  then checks them on Spotify's embedded player. It reaches an album through its
+  songs: a song's page names its album. None of these are documented APIs, and
+  they may change.
 - ListenBrainz knows few songs from the last year or so: in December 2026, it
   found 45 of 48 songs from before 2025, but 1 of 11 from 2026. Test Spotify
   matching with recent songs too.

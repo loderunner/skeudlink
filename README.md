@@ -37,8 +37,17 @@ link: SoundCloud's API is for paying artists, and Bandcamp has none.
 Apple Music needs no key: its links come from the iTunes API, which often
 refuses requests. A link then opens a search.
 
-Spotify needs no key: its links come from
-[ListenBrainz](https://labs.api.listenbrainz.org), a free and open service.
+Spotify links come from [ListenBrainz](https://labs.api.listenbrainz.org), a
+free and open service that knows few recent releases. To use Spotify's own
+search instead, set `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`:
+
+1. In the [Spotify dashboard](https://developer.spotify.com/dashboard), create
+   an app. Its owner needs Spotify Premium.
+2. For the redirect address, which isn't used, enter `https://skeud.link`.
+3. Select the Web API, then copy the client ID and the client secret.
+
+`SPOTIFY_COUNTRY` is the country where releases must be available, such as `FR`.
+By default, it is `US`.
 
 If a page asks for a Vercel login, use the production address, or turn off
 **Deployment Protection** in the project's settings.
