@@ -42,10 +42,13 @@ function Preview({ release, source, edits }: PreviewState) {
   // Sharing is what creates the page. Its address then replaces the preview's.
   const createAndShare = async (): Promise<ShareOutcome | null> => {
     try {
-      const chosen = (links ?? []).map(({ service, url, exact }) => ({
-        service,
-        url: exact ? url : null,
-      }));
+      const chosen = (links ?? []).map(
+        ({ service, url, exact, temporary }) => ({
+          service,
+          url: exact ? url : null,
+          temporary,
+        }),
+      );
       const created = await sharePage({ kind, id, source, links: chosen });
       const { shareId } = created;
       await mutateKey(pageKey(shareId), created.page, { revalidate: false });

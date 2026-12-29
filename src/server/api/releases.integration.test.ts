@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -79,6 +79,24 @@ const answers: Answers = {
   'itunes.apple.com/search': { results: [appleSong] },
   'itunes.apple.com/lookup': { results: [] },
   [listenBrainz]: [],
+};
+
+const spotifyEnv: MusicEnv = {
+  SPOTIFY_CLIENT_ID: 'ID',
+  SPOTIFY_CLIENT_SECRET: 'SECRET',
+};
+const spotifyToken = 'accounts.spotify.com/api/token';
+const spotifySearch = 'api.spotify.com/v1/search';
+const spotifySong = {
+  id: 'abc',
+  name: 'Hung Up <3',
+  artists: [{ name: 'Madonna' }],
+  duration_ms: 337_000,
+  album: { images: [{ url: 'https://covers/spotify' }] },
+};
+const spotifyAnswers: Answers = {
+  [spotifyToken]: { access_token: 'TOKEN', expires_in: 3600 },
+  [spotifySearch]: { tracks: { items: [null, spotifySong] } },
 };
 
 const env: MusicEnv = {
@@ -382,6 +400,75 @@ describe('the site', () => {
       });
     });
 
+    describe('with a Spotify app', () => {
+      it('finds a song by its code', async () => {
+        serve(spotifyAnswers);
+        const [spotify] = await links(await get('/songs/1', spotifyEnv));
+        expect(spotify[1]).toBe('https://open.spotify.com/track/abc');
+
+        const requests = mockFetch.mock.calls.map(
+          ([input, init]) => new Request(input, init),
+        );
+        const token = requests.find(({ url }) => url.includes('/api/token'))!;
+        expect(token.headers.get('authorization')).toBe(
+          `Basic ${Buffer.from('ID:SECRET').toString('base64')}`,
+        );
+        expect(await token.text()).toBe('grant_type=client_credentials');
+        const { url, headers } = requests.find(({ url: address }) =>
+          address.includes(spotifySearch),
+        )!;
+        expect(headers.get('authorization')).toBe('Bearer TOKEN');
+        const { searchParams } = new URL(url);
+        expect(searchParams.get('q')).toBe('isrc:USWB10503596');
+        expect(searchParams.get('market')).toBe('US');
+      });
+
+      it('finds an album', async () => {
+        const items = [
+          {
+            id: 'xyz',
+            name: 'Confessions on a Dance Floor',
+            artists: [{ name: 'Madonna' }],
+          },
+        ];
+        serve({ ...spotifyAnswers, [spotifySearch]: { albums: { items } } });
+        const [spotify] = await links(await get('/albums/2', spotifyEnv));
+        expect(spotify[1]).toBe('https://open.spotify.com/album/xyz');
+      });
+
+      it.each([
+        ['refuses', { [spotifySearch]: new Response(null, { status: 429 }) }],
+        [
+          'rejects the secret',
+          { [spotifyToken]: new Response(null, { status: 400 }) },
+        ],
+      ])('does without the API when it %s', async (_, failure) => {
+        serve({
+          ...spotifyAnswers,
+          ...failure,
+          [listenBrainz]: [{ spotify_track_ids: ['free'] }],
+          'open.spotify.com/embed/track/free': new Response(
+            spotifyPlayer('Hung Up <3'),
+          ),
+        });
+        const [spotify] = await links(await get('/songs/1', spotifyEnv));
+        expect(spotify[1]).toBe('https://open.spotify.com/track/free');
+      });
+
+      it('opens a Spotify link even with a wrong secret', async () => {
+        serve({
+          [spotifyToken]: new Response(null, { status: 400 }),
+          'open.spotify.com/embed/track/abc': new Response(
+            spotifyPlayer('Hung Up <3'),
+          ),
+        });
+        const q = encodeURIComponent('https://open.spotify.com/track/abc');
+        const response = await get(`/search?q=${q}`, spotifyEnv);
+        const { match } = searchResultSchema.parse(await response.json());
+        expect(match).toMatchObject({ kind: 'song', id: '1' });
+      });
+    });
+
     const readLinks = async (path: string, variables?: MusicEnv) => {
       const response = await get(path, variables);
       const { links: found } = previewSchema.parse(await response.json());
@@ -393,6 +480,7 @@ describe('the site', () => {
       expect(found.get('spotify')).toEqual({
         service: 'spotify',
         url: null,
+        temporary: false,
         searchURL: 'https://open.spotify.com/search/Madonna%20Hung%20Up%20%3C3',
         missing: false,
         candidates: null,
@@ -610,6 +698,37 @@ describe('the site', () => {
       expect(response.headers.get('cache-control')).toContain(
         's-maxage=2592000',
       );
+    });
+
+    describe('with a link that must not be saved', () => {
+      const url = 'https://open.spotify.com/track/abc';
+      const links = [{ service: 'spotify', url, temporary: true }];
+
+      it('shows it, but saves a search', async () => {
+        const response = await share({ links });
+        const { shareId, page } = sharedPageSchema.parse(await response.json());
+        expect(page.links).toEqual([{ service: 'spotify', url, exact: true }]);
+
+        const [file] = await readdir(directory);
+        const saved = await readFile(join(directory, file), 'utf8');
+        expect(saved).not.toContain(url);
+
+        serve(spotifyAnswers);
+        const opened = await get(`/pages/${shareId}`, spotifyEnv);
+        const found = releasePageSchema.parse(await opened.json());
+        expect(found.links).toEqual(page.links);
+        expect(opened.headers.get('cache-control')).toContain('s-maxage=86400');
+      });
+
+      it('opens a search for a while when it cannot be found again', async () => {
+        const response = await share({ links });
+        const { shareId } = sharedPageSchema.parse(await response.json());
+        mockFetch.mockRejectedValue(new TypeError('fetch failed'));
+        const opened = await get(`/pages/${shareId}`, spotifyEnv);
+        const { links: found } = releasePageSchema.parse(await opened.json());
+        expect(found[0].exact).toBe(false);
+        expect(opened.headers.get('cache-control')).toContain('s-maxage=300');
+      });
     });
 
     it('shares nothing that does not exist', async () => {

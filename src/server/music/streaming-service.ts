@@ -47,6 +47,11 @@ export type CandidateSearch = Pick<Release, 'kind' | 'title' | 'artist'>;
 
 /** A service whose links can be read, and where releases can be found. */
 export type StreamingService = {
+  /**
+   * Whether the service's terms forbid saving the links it finds. They are then
+   * found again when a page is opened. Links that people choose are saved.
+   */
+  temporary?: boolean;
   /** Describes the song or album a link is about. */
   describe: (link: MusicLink) => Promise<Description>;
   /** Finds a release's address. */

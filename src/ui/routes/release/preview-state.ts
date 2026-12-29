@@ -66,6 +66,8 @@ export function startPreview(
 export type EditedLink = ServiceLink & {
   /** Whether it will be on the page at all. */
   enabled: boolean;
+  /** Whether the service's terms forbid saving the address. */
+  temporary: boolean;
   /** Whether nothing was found there. */
   missing: boolean;
 };
@@ -84,6 +86,7 @@ export function applyEdit(link: PreviewLink, edit: Edit = {}): EditedLink {
     url: url ?? link.searchURL,
     exact: url !== null,
     enabled: edit.enabled ?? !missing,
+    temporary: link.temporary && url === link.url,
     missing,
   };
 }

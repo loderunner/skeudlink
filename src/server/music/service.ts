@@ -45,6 +45,16 @@ export type FoundPreview = {
   complete: boolean;
 };
 
+/** A shared page with all of its links. */
+export type OpenedPage = {
+  /** The page. */
+  page: ReleasePage;
+  /** Whether some links were found just now, and may only be kept briefly. */
+  temporary: boolean;
+  /** Whether no service failed. If one did, try again soon. */
+  complete: boolean;
+};
+
 /** What front-ends can do with music. */
 export type MusicService = {
   /** Finds releases from a title or a link. */
@@ -59,8 +69,13 @@ export type MusicService = {
   getLink: (address: string) => Promise<LinkDescription>;
   /** Creates a page with an ID of its own, however often it was shared. */
   sharePage: (request: ShareRequest) => Promise<SharedPage>;
-  /** Reads a shared page. Throws a `NotFoundError` when it doesn't exist. */
+  /**
+   * Reads a shared page as it was saved: links that couldn't be saved open a
+   * search. Throws a `NotFoundError` when it doesn't exist.
+   */
   getSharedPage: (shareId: string) => Promise<ReleasePage>;
+  /** Reads a shared page, and finds the links that couldn't be saved. */
+  openSharedPage: (shareId: string) => Promise<OpenedPage>;
 };
 
 /** What the music service needs. */
@@ -118,22 +133,27 @@ const followShortLink = async (url: URL): Promise<MusicLink | undefined> => {
   return undefined;
 };
 
+// Deezer doesn't have the release, so nothing else is known about it.
+const withoutDetails = (
+  release: Release,
+  duration: number | null,
+): ReleaseDetails => ({
+  ...pickRelease(release),
+  duration,
+  code: null,
+  albumId: null,
+  artists: [release.artist],
+  songs: [],
+});
+
 // A release that is only known through a link.
 const fromDescription = (
   { kind }: MusicLink,
   { clues: [clue], cover }: Description,
-): ReleaseDetails => ({
-  kind,
-  id: null,
-  title: clue.title,
-  artist: clue.artist,
-  duration: clue.duration,
-  cover,
-  code: null,
-  albumId: null,
-  artists: [clue.artist],
-  songs: [],
-});
+): ReleaseDetails => {
+  const { title, artist, duration } = clue;
+  return withoutDetails({ kind, id: null, title, artist, cover }, duration);
+};
 
 // People may choose any version of a song, but anyone can call the API: a link
 // must at least open music on the service it is for.
@@ -230,14 +250,15 @@ export function createMusicService({
     };
 
     const toLink = async (service: Service): Promise<PreviewLink> => {
-      const { find, searchURL } = services[service];
-      const finding =
-        source?.service === service
-          ? { url: source.url, candidates: null, missing: false }
-          : await orUndefined(find(wanted));
+      const { find, searchURL, temporary = false } = services[service];
+      const pasted = source?.service === service;
+      const finding = pasted
+        ? { url: source.url, candidates: null, missing: false }
+        : await orUndefined(find(wanted));
       return {
         service,
         url: finding?.url ?? null,
+        temporary: temporary && !pasted && finding?.url !== undefined,
         searchURL: searchURL(searchText(details)),
         missing: finding?.missing ?? false,
         candidates: finding?.candidates ?? null,
@@ -263,6 +284,31 @@ export function createMusicService({
     }
     const { link, description } = await readLink(source ?? '');
     return fromDescription(link, description);
+  };
+
+  const readPage = async (shareId: string) => {
+    const saved = await store.read(shareId);
+    if (saved === null) {
+      throw new NotFoundError(`No page ${shareId}`);
+    }
+    return saved;
+  };
+
+  const findAgain = async (page: ReleasePage, temporary: Service[]) => {
+    const details =
+      page.id === null
+        ? withoutDetails(page, null)
+        : await catalog.get(page.kind, page.id);
+    const wanted = { ...details, albumCode: null, albumTitle: null };
+    const toLink = async (link: ServiceLink): Promise<ServiceLink> => {
+      const { service } = link;
+      if (!temporary.includes(service)) {
+        return link;
+      }
+      const { url } = await services[service].find(wanted);
+      return url === undefined ? link : { service, url, exact: true };
+    };
+    return { ...page, links: await Promise.all(page.links.map(toLink)) };
   };
 
   return {
@@ -322,16 +368,37 @@ export function createMusicService({
         return [{ service, url: url ?? search, exact: url !== null }];
       });
       const page = { ...pickRelease(details), hue, links };
+      const temporary = shared.links
+        .filter(({ url, temporary: found }) => found === true && url !== null)
+        .map(({ service }) => service);
+      const search = (link: ServiceLink): ServiceLink => ({
+        service: link.service,
+        url: services[link.service].searchURL(searchText(details)),
+        exact: false,
+      });
+      const saved = links.map((link) =>
+        temporary.includes(link.service) ? search(link) : link,
+      );
       const shareId = createShareId();
-      await store.create(shareId, page);
+      await store.create(shareId, {
+        page: { ...page, links: saved },
+        temporary,
+      });
       return { shareId, page };
     },
-    getSharedPage: async (shareId) => {
-      const page = await store.read(shareId);
-      if (page === null) {
-        throw new NotFoundError(`No page ${shareId}`);
+    getSharedPage: async (shareId) => (await readPage(shareId)).page,
+    openSharedPage: async (shareId) => {
+      const { page, temporary } = await readPage(shareId);
+      if (temporary.length === 0) {
+        return { page, temporary: false, complete: true };
       }
-      return page;
+      try {
+        const found = await findAgain(page, temporary);
+        return { page: found, temporary: true, complete: true };
+      } catch (error) {
+        onServiceError(error);
+        return { page, temporary: true, complete: false };
+      }
     },
   };
 }

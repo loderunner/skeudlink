@@ -3,12 +3,15 @@ import { z } from 'zod';
 import { NotFoundError, UpstreamError } from '@/server/errors';
 import { type Candidate, type ReleaseKind } from '@/shared/api';
 
+import { type ClientCredentials } from './client-token';
 import { request } from './http';
 import { findSpotifyIds, type SongQuery } from './listenbrainz';
 import { type Clue, findMatch, mainTitle } from './matching';
+import { createSpotifyAPI, type SpotifyAPI } from './spotify-api';
 import {
   type CandidateSearch,
   type Description,
+  type Finding,
   type WantedRelease,
   type StreamingService,
 } from './streaming-service';
@@ -180,17 +183,74 @@ const search = async ({ kind, title, artist }: CandidateSearch) => {
   return (await Promise.all(ids.map(read))).flat();
 };
 
-/** Creates the Spotify client. It needs no key, unlike Spotify's API. */
-export function createSpotify(): StreamingService {
+/** Options of `createSpotify`. */
+export type SpotifyOptions = {
+  /** What identifies the app to Spotify's API. Without it, the API isn't used. */
+  credentials: ClientCredentials | undefined;
+  /** Two-letter country where releases must be available. */
+  country: string;
+  /** Called when the API fails, and something else is used instead. */
+  onError: (error: unknown) => void;
+};
+
+/**
+ * Creates the Spotify client. Without Spotify's API, or when it fails, it finds
+ * releases with ListenBrainz and Spotify's public pages.
+ *
+ * @param options - How to use Spotify's API.
+ */
+export function createSpotify({
+  credentials,
+  country,
+  onError,
+}: SpotifyOptions): StreamingService {
+  const api =
+    credentials === undefined
+      ? undefined
+      : createSpotifyAPI(credentials, country);
+
+  const ask = async <T>(
+    withAPI: (api: SpotifyAPI) => Promise<T>,
+    without: () => Promise<T>,
+  ): Promise<T> => {
+    if (api === undefined) {
+      return without();
+    }
+    try {
+      return await withAPI(api);
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        throw error;
+      }
+      onError(error);
+      return without();
+    }
+  };
+
+  // ListenBrainz doesn't know every song, so nothing is ever surely missing.
+  const findWithoutAPI = async (release: WantedRelease): Promise<Finding> => ({
+    url: await findURL(release),
+    candidates: null,
+    missing: false,
+  });
+
   return {
-    describe: async ({ kind, id }) => describe(kind, id),
-    // ListenBrainz doesn't know every song, so nothing is ever surely missing.
-    find: async (release) => ({
-      url: await findURL(release),
-      candidates: null,
-      missing: false,
-    }),
-    search,
+    temporary: api !== undefined,
+    describe: async ({ kind, id }) =>
+      ask(
+        async (spotify) => spotify.describe(kind, id),
+        async () => describe(kind, id),
+      ),
+    find: async (release) =>
+      ask(
+        async (spotify) => spotify.find(release),
+        async () => findWithoutAPI(release),
+      ),
+    search: async (release) =>
+      ask(
+        async (spotify) => spotify.search(release),
+        async () => search(release),
+      ),
     searchURL: (text) =>
       `https://open.spotify.com/search/${encodeURIComponent(text)}`,
   };
