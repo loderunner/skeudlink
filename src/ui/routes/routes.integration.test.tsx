@@ -224,7 +224,7 @@ describe('PreviewPage', () => {
     const user = userEvent.setup();
     const button = await preview();
     const tick = async (name: string) =>
-      user.click(screen.getByRole('checkbox', { name: `Include ${name}` }));
+      user.click(screen.getByRole('switch', { name: `Include ${name}` }));
     await tick('Spotify');
     await tick('Apple Music');
     await tick('YouTube');
@@ -260,6 +260,25 @@ describe('PreviewPage', () => {
     });
   });
 
+  it('says that it is searching, then that there is nothing', async () => {
+    let answer: (candidates: Candidate[]) => void = () => undefined;
+    mockFetchCandidates.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const { dialog } = await openPicker('Apple Music');
+    expect(dialog.getByText('Searching Apple Music…')).toBeVisible();
+    expect(dialog.queryByText('No results to show.')).toBeNull();
+
+    answer([]);
+    expect(await dialog.findByText('No results to show.')).toBeVisible();
+    expect(dialog.queryByText('Searching Apple Music…')).toBeNull();
+    expect(
+      dialog.getByRole('link', { name: 'Search on Apple Music' }),
+    ).toHaveAttribute('href', found.searchURL);
+  });
+
   it('takes a pasted link, but only to the same service', async () => {
     const { user, dialog } = await openPicker('Deezer');
     mockFetchLink.mockResolvedValueOnce({ ...live, service: 'youtube' });
@@ -278,7 +297,7 @@ describe('PreviewPage', () => {
       url,
     );
     expect(
-      screen.getByRole('checkbox', { name: 'Include Deezer' }),
+      screen.getByRole('switch', { name: 'Include Deezer' }),
     ).toBeChecked();
   });
 

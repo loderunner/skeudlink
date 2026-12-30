@@ -1,4 +1,4 @@
-import { CheckIcon, SwapIcon } from '@phosphor-icons/react';
+import { ListMagnifyingGlassIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import {
@@ -25,24 +25,22 @@ function Choice({ link, edit, onEdit, onOpen }: ChoiceProps) {
   const name = SERVICE_NAMES[service];
   return (
     <li className="flex items-center gap-2">
-      <label className="group/tick -ml-2 grid size-11 shrink-0 cursor-pointer place-items-center">
+      <label className="grid size-11 shrink-0 cursor-pointer place-items-center">
         <input
           type="checkbox"
+          role="switch"
           checked={enabled}
+          aria-checked={enabled}
           onChange={(event) =>
             onEdit({ ...edit, enabled: event.target.checked })
           }
           aria-label={`Include ${name}`}
           className="peer sr-only"
         />
-        <span className="grid size-7 place-items-center rounded-full inset-ring-3 inset-ring-ink transition peer-checked:bg-ink peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ink">
-          {enabled && (
-            <CheckIcon
-              weight="bold"
-              aria-hidden="true"
-              className="size-4 text-page"
-            />
-          )}
+        <span className="flex h-7 w-11 items-center rounded-full p-1.5 inset-ring-3 inset-ring-ink transition-colors peer-checked:bg-ink peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ink">
+          <span
+            className={`size-4 rounded-full transition ${enabled ? 'translate-x-4 bg-page' : 'bg-ink'}`}
+          />
         </span>
       </label>
       <ServiceRow service={service} link={edited} faded={!enabled}>
@@ -56,7 +54,11 @@ function Choice({ link, edit, onEdit, onOpen }: ChoiceProps) {
         aria-label={`Other results on ${name}`}
         className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full transition-transform hover:scale-110 active:scale-90"
       >
-        <SwapIcon weight="bold" aria-hidden="true" className="size-6" />
+        <ListMagnifyingGlassIcon
+          weight="bold"
+          aria-hidden="true"
+          className="size-6"
+        />
       </button>
     </li>
   );

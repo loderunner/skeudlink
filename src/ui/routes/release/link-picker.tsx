@@ -17,6 +17,7 @@ import {
 } from '@/shared/api';
 import { fetchCandidates } from '@/ui/api';
 import { Cover } from '@/ui/components/cover';
+import { Record } from '@/ui/components/record';
 
 import { LinkField } from './link-field';
 import { ServiceLogo } from './service-logo';
@@ -135,7 +136,28 @@ export function LinkPicker({
             className="-mx-2 min-h-0 overflow-y-auto overscroll-contain"
           >
             {loading && (
-              <li className="m-2 h-15 animate-pulse rounded-2xl bg-card" />
+              <li className="flex min-h-15 items-center gap-3 p-2 font-medium">
+                <Record className="size-12 shrink-0 animate-spin-record" />
+                Searching {name}…
+              </li>
+            )}
+            {candidates?.length === 0 && (
+              <li className="flex flex-col items-center gap-3 px-2 py-6 text-center">
+                <span className="text-lg font-medium">No results to show.</span>
+                <a
+                  href={searchURL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-12 items-center gap-2 rounded-full bg-ink px-5 text-lg font-semibold text-page transition-transform active:scale-95"
+                >
+                  Search on {name}
+                  <ArrowUpRightIcon
+                    weight="bold"
+                    aria-hidden="true"
+                    className="size-5"
+                  />
+                </a>
+              </li>
             )}
             {error !== undefined && (
               <li className="p-2 font-medium">That didn’t work.</li>

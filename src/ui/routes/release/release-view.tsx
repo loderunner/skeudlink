@@ -83,7 +83,7 @@ export function ReleaseView({
   const content = failed ? (
     <Failure error={error} onRetry={onRetry} />
   ) : (
-    <main className="mt-5 grid gap-6 md:mt-[12dvh] md:grid-cols-2 md:items-center md:gap-14">
+    <main className="mt-2 grid gap-6 md:mt-[12dvh] md:grid-cols-2 md:items-center md:gap-14">
       <Sleeve cover={release?.cover} loading={loading} />
       <div>
         <h1 className="text-4xl leading-[1.05] font-bold tracking-tight text-balance wrap-break-word">
@@ -96,8 +96,8 @@ export function ReleaseView({
   );
 
   return (
-    <div className="mx-auto max-w-md px-5 pt-5 pb-12 md:max-w-4xl">
-      <header className="flex items-center justify-between">
+    <div className="isolate mx-auto max-w-md px-5 pb-12 md:max-w-4xl md:pt-2">
+      <header className="sticky top-0 z-10 -mx-5 flex items-center justify-between bg-page px-5 py-3 transition-colors duration-600 md:static">
         <Link
           to="/"
           aria-label="New search"
