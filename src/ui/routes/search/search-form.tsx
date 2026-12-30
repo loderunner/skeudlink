@@ -63,13 +63,13 @@ export function SearchForm({ query, loading, onSearch }: SearchFormProps) {
         onChange={(event) => setText(event.target.value)}
         onPaste={paste}
         maxLength={QUERY_LIMIT}
-        aria-label="Song, album or link"
-        placeholder="Song, album or link"
+        aria-label="Paste any music link or search"
+        placeholder="Paste any music link or search"
         enterKeyHint="search"
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        className="min-w-0 flex-1 bg-transparent py-2 text-xl font-medium outline-none placeholder:text-soft sm:text-2xl"
+        className="min-w-0 flex-1 bg-transparent py-2 text-lg font-medium outline-none placeholder:text-soft sm:text-2xl"
       />
       <button
         type="submit"
