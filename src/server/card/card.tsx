@@ -1,5 +1,5 @@
 import { type ReleasePage } from '@/shared/api';
-import { SERVICE_LOGOS } from '@/shared/logos';
+import { LOGOTYPE, SERVICE_LOGOS } from '@/shared/logos';
 
 /** Width of a card, the one that messaging apps expect. */
 export const CARD_WIDTH = 1200;
@@ -20,6 +20,27 @@ const createColors = (hue: number | null) => {
     label: `oklch(0.69 ${0.18 * vivid} ${angle - 57})`,
   };
 };
+
+type SignatureProps = {
+  colors: ReturnType<typeof createColors>;
+};
+
+// Below the cover and the text, where it never meets a long title.
+function Signature({ colors }: SignatureProps) {
+  const { viewBox, letters, dot } = LOGOTYPE;
+  return (
+    <svg
+      viewBox={viewBox}
+      width={164}
+      height={22}
+      style={{ position: 'absolute', right: 55, bottom: 32 }}
+    >
+      <path d={letters} fill={colors.soft} />
+      <circle {...dot} r={29} fill={colors.soft} />
+      <circle {...dot} r={14} fill={colors.label} />
+    </svg>
+  );
+}
 
 /** Props of `Card`. */
 export type CardProps = {
@@ -130,6 +151,7 @@ export function Card({ page, cover, families }: CardProps) {
           ))}
         </div>
       </div>
+      <Signature colors={colors} />
     </div>
   );
 }

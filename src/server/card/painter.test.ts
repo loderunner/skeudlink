@@ -87,6 +87,13 @@ describe('createCardPainter', () => {
     ]);
   });
 
+  it('is signed in the corner', async () => {
+    const { pixel } = await paint({ title: '', artist: '', links: [] });
+    const row = Array.from({ length: 164 }, (_, x) => pixel(981 + x, 590));
+    const dark = row.filter((channels) => Math.max(...channels) < 130);
+    expect(dark.length).toBeGreaterThan(40);
+  });
+
   it('is gray when the cover is', async () => {
     const { pixel } = await paint({ hue: null });
     const channels = pixel(20, 20);
