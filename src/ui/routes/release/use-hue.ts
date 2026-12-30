@@ -10,13 +10,15 @@ export function useHue(hue: number | null | undefined): void {
     if (hue === undefined) {
       return undefined;
     }
-    const { style } = document.documentElement;
+    const { style, dataset } = document.documentElement;
+    dataset.colored = '';
     if (hue === null) {
       style.setProperty('--vivid', '0');
     } else {
       style.setProperty('--hue', String(hue));
     }
     return () => {
+      delete dataset.colored;
       style.removeProperty('--hue');
       style.removeProperty('--vivid');
     };

@@ -9,7 +9,7 @@ an album; `/:shareId` links to it on every service. The conventions come from
 These are settled. Don't change them without asking.
 
 - The design is dead simple, elegant and slightly playful. No filler: no header,
-  no footer, no tagline, no explanation.
+  no footer, no tagline, no explanation. Only `/` has the logotype.
 - `/` is one text field, for a title or a link. Pasting a link searches at once.
 - A link that is recognized without doubt opens its preview directly. Otherwise,
   it shows search results.
@@ -25,7 +25,8 @@ These are settled. Don't change them without asking.
   there, and a magnifying glass says so. Never guess: a wrong song is worse than
   a search. When the service answers that it has nothing at all, it is missing.
 - A page has the cover of the pasted link, and takes its color from it. YouTube
-  only has pictures of the video, so Deezer's cover is used.
+  only has pictures of the video, so Deezer's cover is used. Without a cover,
+  the site is yellow, or violet in dark mode.
 
 ---
 

@@ -5,6 +5,7 @@ import useSWR from 'swr';
 import { type SearchResult } from '@/shared/api';
 import { fetchSearch } from '@/ui/api';
 import { Button } from '@/ui/components/button';
+import { Logotype } from '@/ui/components/logotype';
 import { Message } from '@/ui/components/message';
 import { startPreview } from '@/ui/routes/release/preview-state';
 
@@ -57,10 +58,17 @@ export function SearchPage() {
     const state = startPreview(match, data?.source ?? null);
     return <Navigate to="/new" state={state} replace />;
   }
+  const welcoming = query === '';
   return (
     <main
-      className={`mx-auto max-w-2xl px-5 pb-12 transition-[padding] duration-500 ${query === '' ? 'pt-[40dvh]' : 'pt-6 sm:pt-10'}`}
+      className={`mx-auto max-w-2xl px-5 pb-12 transition-[padding] duration-500 ${welcoming ? 'pt-[24dvh]' : 'pt-6 sm:pt-10'}`}
     >
+      <h1
+        className={`grid transition-all duration-500 ${welcoming ? 'grid-rows-[1fr] pb-10 sm:pb-14' : 'invisible grid-rows-[0fr] opacity-0'}`}
+      >
+        <span className="sr-only">Skeud.link</span>
+        <Logotype className="min-h-0" />
+      </h1>
       <SearchForm
         key={query}
         query={query}
