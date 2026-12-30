@@ -7,7 +7,7 @@ import { fetchSearch } from '@/ui/api';
 import { Button } from '@/ui/components/button';
 import { Logotype } from '@/ui/components/logotype';
 import { Message } from '@/ui/components/message';
-import { startPreview } from '@/ui/routes/release/preview-state';
+import { startPage } from '@/ui/routes/release/edits';
 
 import { Results } from './results';
 import { SearchForm } from './search-form';
@@ -38,7 +38,7 @@ function Outcome({ result, failed, onRetry }: OutcomeProps) {
 
 /**
  * The search field, and its results once `?q=` is set. A link to a release goes
- * straight to the preview of its page.
+ * straight to a new page.
  */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -55,7 +55,7 @@ export function SearchPage() {
   }, []);
 
   if (match !== null) {
-    const state = startPreview(match, data?.source ?? null);
+    const state = startPage(match, data?.source ?? null);
     return <Navigate to="/new" state={state} replace />;
   }
   const welcoming = query === '';

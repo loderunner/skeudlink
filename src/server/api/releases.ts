@@ -14,7 +14,8 @@ import {
   releasePageSchema,
   searchQuerySchema,
   searchResultSchema,
-  sharedPageSchema,
+  createdPageSchema,
+  pageUpdateSchema,
   shareRequestSchema,
 } from '@/shared/api';
 
@@ -117,15 +118,24 @@ export function createPageRoutes(music: MusicService) {
       '/',
       zValidator('json', shareRequestSchema, validationHook),
       async (c) => {
-        const shared = await music.sharePage(c.req.valid('json'));
-        return c.json(sharedPageSchema.parse(shared), 201);
+        const created = await music.createPage(c.req.valid('json'));
+        return c.json(createdPageSchema.parse(created), 201);
       },
     )
     .get('/:shareId', async (c) => {
       const shareId = c.req.param('shareId');
-      const page = await music.getSharedPage(shareId);
+      const { page, final } = await music.getSharedPage(shareId);
       const body = releasePageSchema.parse(page);
-      cache(c, 'stable');
+      cache(c, final ? 'stable' : 'fresh');
       return c.json(body, 200);
-    });
+    })
+    .put(
+      '/:shareId',
+      zValidator('json', pageUpdateSchema, validationHook),
+      async (c) => {
+        const update = c.req.valid('json');
+        const page = await music.updatePage(c.req.param('shareId'), update);
+        return c.json(releasePageSchema.parse(page), 200);
+      },
+    );
 }

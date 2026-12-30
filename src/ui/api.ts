@@ -13,8 +13,9 @@ import {
   releasePageSchema,
   type SearchResult,
   searchResultSchema,
-  type SharedPage,
-  sharedPageSchema,
+  type CreatedPage,
+  createdPageSchema,
+  type PageUpdate,
   type ShareRequest,
 } from '@/shared/api';
 import { createSkeudlinkClient } from '@/shared/client';
@@ -112,12 +113,29 @@ export async function fetchLink(url: string): Promise<LinkDescription> {
 /**
  * `POST /api/v1/pages`.
  *
- * @param request - What to share.
- * @returns The new page, with its ID.
+ * @param request - What the page is about.
+ * @returns The new page, with its ID, and the key to change it.
  */
-export async function sharePage(request: ShareRequest): Promise<SharedPage> {
+export async function createPage(request: ShareRequest): Promise<CreatedPage> {
   const response = await client.pages.$post({ json: request });
-  return sharedPageSchema.parse(await read(response));
+  return createdPageSchema.parse(await read(response));
+}
+
+/**
+ * `PUT /api/v1/pages/:shareId`. It goes on if the tab is closed.
+ *
+ * @param shareId - ID of the page.
+ * @param update - What to change, and the key to do so.
+ */
+export async function updatePage(
+  shareId: string,
+  update: PageUpdate,
+): Promise<ReleasePage> {
+  const response = await client.pages[':shareId'].$put(
+    { param: { shareId }, json: update },
+    { init: { keepalive: true } },
+  );
+  return releasePageSchema.parse(await read(response));
 }
 
 /**

@@ -12,34 +12,24 @@ import { type ShareOutcome } from './share';
 
 const LABELS = {
   copied: 'Link copied',
-  blocked: 'Tap again to share',
   failed: 'That didn’t work',
 };
 
 /** Props of `ShareButton`. */
 export type ShareButtonProps = {
-  /**
-   * Shares the page. `null` when another page takes over: this button then stays
-   * disabled until it is gone.
-   */
-  onShare: () => Promise<ShareOutcome | null>;
-  /** How sharing ended just before the button appeared, if it did. */
-  initialOutcome?: ShareOutcome;
+  /** Shares the page. */
+  onShare?: () => Promise<ShareOutcome>;
   /** Whether there is nothing to share yet. */
   disabled?: boolean;
 };
 
 /** The button that shares a page, and says how it went. */
-export function ShareButton({
-  onShare,
-  initialOutcome,
-  disabled = false,
-}: ShareButtonProps) {
-  const [outcome, setOutcome] = useState<ShareOutcome>(initialOutcome);
+export function ShareButton({ onShare, disabled = false }: ShareButtonProps) {
+  const [outcome, setOutcome] = useState<ShareOutcome>();
   const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
-    if (outcome === undefined || outcome === 'blocked') {
+    if (outcome === undefined) {
       return undefined;
     }
     const timer = setTimeout(() => setOutcome(undefined), 2500);
@@ -48,11 +38,8 @@ export function ShareButton({
 
   const start = async () => {
     setSharing(true);
-    const result = await onShare();
-    if (result !== null) {
-      setOutcome(result);
-      setSharing(false);
-    }
+    setOutcome(await onShare?.());
+    setSharing(false);
   };
 
   let ShareIcon: Icon = outcome === 'copied' ? CheckIcon : ExportIcon;

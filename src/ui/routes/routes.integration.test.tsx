@@ -20,10 +20,11 @@ import {
   fetchPage,
   fetchPreview,
   fetchSearch,
-  sharePage,
+  createPage,
+  updatePage,
 } from '@/ui/api';
 
-import { PreviewPage } from './release/preview-page';
+import { NewPage } from './release/new-page';
 import { SharedPage } from './release/shared-page';
 import { SearchPage } from './search/search-page';
 
@@ -34,7 +35,8 @@ const mockFetchPreview = vi.mocked(fetchPreview);
 const mockFetchCandidates = vi.mocked(fetchCandidates);
 const mockFetchLink = vi.mocked(fetchLink);
 const mockFetchPage = vi.mocked(fetchPage);
-const mockSharePage = vi.mocked(sharePage);
+const mockCreatePage = vi.mocked(createPage);
+const mockUpdatePage = vi.mocked(updatePage);
 
 const song: Release = {
   kind: 'song',
@@ -106,7 +108,7 @@ const show = (path: string) =>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route index element={<SearchPage />} />
-          <Route path="new" element={<PreviewPage />} />
+          <Route path="new" element={<NewPage />} />
           <Route path=":shareId" element={<SharedPage />} />
         </Routes>
       </MemoryRouter>
@@ -116,7 +118,8 @@ const show = (path: string) =>
 beforeEach(() => {
   vi.resetAllMocks();
   mockFetchSearch.mockResolvedValue({ ...nothing, songs: [song] });
-  mockSharePage.mockResolvedValue({ shareId: 'k7Rmq6', page });
+  mockCreatePage.mockResolvedValue({ shareId: 'k7Rmq6', page, editKey: 'key' });
+  mockUpdatePage.mockResolvedValue(page);
   mockFetchPreview.mockResolvedValue(draft);
   mockFetchPage.mockResolvedValue(page);
 });
@@ -127,7 +130,7 @@ describe('SearchPage', () => {
     show('/');
     await user.type(screen.getByRole('textbox'), 'hung up{Enter}');
     await user.click(await screen.findByRole('link', { name: /Hung Up/ }));
-    expect(screen.getByRole('heading')).toHaveTextContent('Hung Up');
+    expect(await screen.findByRole('heading')).toHaveTextContent('Hung Up');
     expect(mockFetchSearch).toHaveBeenCalledExactlyOnceWith('hung up');
   });
 
@@ -185,57 +188,60 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'share');
 });
 
-describe('PreviewPage', () => {
+describe('NewPage', () => {
   const url = `${window.location.origin}/k7Rmq6`;
 
   const preview = async () => {
     mockFetchSearch.mockResolvedValue({ ...nothing, match: song, source });
     show('/?q=https%3A%2F%2Fopen.spotify.com%2Ftrack%2F1');
-    const button = await screen.findByRole('button', { name: 'Share' });
-    await waitFor(() => {
-      expect(button).toBeEnabled();
-    });
-    return button;
+    await screen.findByRole('switch', { name: 'Include Spotify' });
+    return screen.getByRole('button', { name: 'Share' });
   };
 
-  const chosen = () => mockSharePage.mock.lastCall?.[0].links;
+  const created = () => mockCreatePage.mock.lastCall?.[0].links;
+  const saved = () => mockUpdatePage.mock.lastCall?.[1].links;
 
   const openPicker = async (service: string) => {
     const user = userEvent.setup();
-    const button = await preview();
+    await preview();
     const name = `Other results on ${service}`;
     await user.click(screen.getByRole('button', { name }));
-    return { user, button, dialog: within(await screen.findByRole('dialog')) };
+    return { user, dialog: within(await screen.findByRole('dialog')) };
   };
 
   it('starts with every service, except where it is missing', async () => {
-    const user = userEvent.setup();
-    const button = await preview();
+    await preview();
     expect(screen.getByText('Not found')).toBeVisible();
-    await user.click(button);
-    expect(chosen()).toEqual([
+    expect(created()).toEqual([
       { service: 'spotify', url: source.url },
       { service: 'apple', url: 'https://apple/1' },
       { service: 'youtube', url: 'https://youtube/1' },
     ]);
   });
 
-  it('leaves services out, and links to a search where asked', async () => {
+  it('saves which services to link to, and keeps at least one', async () => {
     const user = userEvent.setup();
-    const button = await preview();
-    const tick = async (name: string) =>
-      user.click(screen.getByRole('switch', { name: `Include ${name}` }));
-    await tick('Spotify');
-    await tick('Apple Music');
-    await tick('YouTube');
-    expect(button).toBeDisabled();
-    await tick('Deezer');
-    await user.click(button);
-    expect(chosen()).toEqual([{ service: 'deezer', url: null }]);
+    await preview();
+    const find = (name: string) =>
+      screen.getByRole('switch', { name: `Include ${name}` });
+    await user.click(find('Spotify'));
+    await user.click(find('Apple Music'));
+    expect(find('YouTube')).toBeDisabled();
+    await user.click(find('Deezer'));
+    await user.click(find('YouTube'));
+    expect(find('Deezer')).toBeDisabled();
+    await waitFor(() => {
+      expect(saved()).toEqual([{ service: 'deezer', url: null }]);
+    });
+    expect(mockUpdatePage).toHaveBeenLastCalledWith(
+      'k7Rmq6',
+      expect.objectContaining({ editKey: 'key' }),
+    );
+    expect(mockCreatePage).toHaveBeenCalledOnce();
   });
 
   it('links to another version that was found', async () => {
-    const { user, button, dialog } = await openPicker('YouTube');
+    const { user, dialog } = await openPicker('YouTube');
     expect(dialog.getByText('Madonna · 5:00')).toBeVisible();
     await user.click(dialog.getByRole('button', { name: /Live/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -244,8 +250,9 @@ describe('PreviewPage', () => {
       live.url,
     );
     expect(mockFetchCandidates).not.toHaveBeenCalled();
-    await user.click(button);
-    expect(chosen()).toContainEqual({ service: 'youtube', url: live.url });
+    await waitFor(() => {
+      expect(saved()).toContainEqual({ service: 'youtube', url: live.url });
+    });
   });
 
   it('searches a service that was not searched yet', async () => {
@@ -301,30 +308,71 @@ describe('PreviewPage', () => {
     ).toBeChecked();
   });
 
-  it('creates a page only when it is shared, then becomes it', async () => {
+  it('creates one page at once, then shares its address', async () => {
     addShareMenu();
     mockShare.mockResolvedValue(undefined);
     const user = userEvent.setup();
     const button = await preview();
-    expect(mockSharePage).not.toHaveBeenCalled();
-
-    await user.click(button);
-    expect(mockSharePage).toHaveBeenCalledExactlyOnceWith({
+    expect(mockCreatePage).toHaveBeenCalledExactlyOnceWith({
       kind: 'song',
       id: '1',
       source: source.url,
       links: expect.any(Array),
     });
+    await user.click(button);
     expect(mockShare).toHaveBeenCalledExactlyOnceWith({ url });
-
-    // Sharing the new page again doesn't create another one.
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled();
-    });
-    await user.click(screen.getByRole('button', { name: 'Share' }));
-    expect(mockShare).toHaveBeenCalledTimes(2);
-    expect(mockSharePage).toHaveBeenCalledOnce();
+    expect(mockCreatePage).toHaveBeenCalledOnce();
     expect(mockFetchPage).not.toHaveBeenCalled();
+  });
+
+  it('saves one change at a time, and only the last of those waiting', async () => {
+    let answer: (saved: ReleasePage) => void = () => undefined;
+    mockUpdatePage.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    await preview();
+    const toggle = async () =>
+      user.click(screen.getByRole('switch', { name: 'Include Spotify' }));
+    await toggle();
+    await toggle();
+    await toggle();
+    expect(mockUpdatePage).toHaveBeenCalledOnce();
+    answer(page);
+    await waitFor(() => {
+      expect(mockUpdatePage).toHaveBeenCalledTimes(2);
+    });
+    expect(saved()).not.toContainEqual(
+      expect.objectContaining({ service: 'spotify' }),
+    );
+  });
+
+  it('says when a change is not saved, and tries again', async () => {
+    mockUpdatePage.mockRejectedValueOnce(new ApiError(500));
+    const user = userEvent.setup();
+    await preview();
+    await user.click(screen.getByRole('switch', { name: 'Include Spotify' }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+    expect(mockUpdatePage).toHaveBeenCalledTimes(2);
+  });
+
+  it('becomes the page that everyone sees once it is final', async () => {
+    mockUpdatePage.mockRejectedValueOnce(new ApiError(403));
+    const user = userEvent.setup();
+    await preview();
+    await user.click(screen.getByRole('switch', { name: 'Include Spotify' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('switch')).toBeNull();
+    });
+    expect(
+      screen.getByRole('link', { name: 'Search on Spotify' }),
+    ).toBeVisible();
   });
 
   it('copies the address without a share menu', async () => {
@@ -334,24 +382,15 @@ describe('PreviewPage', () => {
     expect(await navigator.clipboard.readText()).toBe(url);
   });
 
-  it('asks for another tap when the browser blocks the menu', async () => {
-    addShareMenu();
-    mockShare.mockRejectedValueOnce(new DOMException('', 'NotAllowedError'));
-    mockShare.mockResolvedValue(undefined);
+  it('tries again when the page cannot be created', async () => {
+    mockCreatePage.mockRejectedValueOnce(new ApiError(500));
+    mockFetchSearch.mockResolvedValue({ ...nothing, match: song, source });
     const user = userEvent.setup();
-    await user.click(await preview());
-    await user.click(await screen.findByText('Tap again to share'));
-    expect(await screen.findByText('Share')).toBeVisible();
-    expect(mockSharePage).toHaveBeenCalledOnce();
-  });
-
-  it('shares nothing when the page cannot be created', async () => {
-    addShareMenu();
-    mockSharePage.mockRejectedValue(new ApiError(500));
-    const user = userEvent.setup();
-    await user.click(await preview());
-    expect(await screen.findByText('That didn’t work')).toBeVisible();
-    expect(mockShare).not.toHaveBeenCalled();
+    show('/?q=x');
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByRole('switch', { name: 'Include Spotify' }),
+    ).toBeChecked();
   });
 
   it('goes back to the search when there is nothing to preview', () => {
@@ -361,6 +400,12 @@ describe('PreviewPage', () => {
 });
 
 describe('SharedPage', () => {
+  it('cannot be changed by its visitors', async () => {
+    show('/k7Rmq6');
+    expect(await screen.findByRole('link', { name: 'YouTube' })).toBeVisible();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
   it('links to every service, and says which ones search', async () => {
     show('/k7Rmq6');
     expect(

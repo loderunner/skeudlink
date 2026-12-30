@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
 import { type Release } from '@/shared/api';
@@ -31,9 +31,13 @@ type SleeveProps = {
 };
 
 function Sleeve({ cover, loading }: SleeveProps) {
+  // A new page was already on screen while it was being created.
+  const [entering] = useState(loading);
   return (
     <div className="group relative mr-[24%] md:mr-[14%]">
-      <div className="absolute inset-y-[3%] right-[-16%] animate-slide-out">
+      <div
+        className={`absolute inset-y-[3%] right-[-16%] ${entering ? 'animate-slide-out' : ''}`}
+      >
         <Record
           className={`h-full transition-transform duration-1000 group-hover:rotate-180 ${loading ? 'animate-spin-record' : ''}`}
         />

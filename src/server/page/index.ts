@@ -97,9 +97,9 @@ export function createPages({
 }: PageDeps) {
   const answer = async (c: Context, shareId: string) => {
     try {
-      const page = await music.getSharedPage(shareId);
+      const { page, final } = await music.getSharedPage(shareId);
       const url = origin === undefined ? undefined : `${origin}/${shareId}`;
-      cache(c, 'stable');
+      cache(c, final ? 'stable' : 'fresh');
       return c.html(html.replace(PREVIEW, () => writePreview(page, url)));
     } catch (error) {
       if (error instanceof NotFoundError) {
@@ -125,9 +125,10 @@ export function createPages({
 
   const answerCard = async (c: Context, shareId: string) => {
     try {
-      const page = await music.getSharedPage(shareId);
+      const { page, final } = await music.getSharedPage(shareId);
       const { image, complete } = await paint(page);
-      cache(c, complete ? 'stable' : 'brief');
+      const lasting = complete ? 'stable' : 'brief';
+      cache(c, final ? lasting : 'fresh');
       return c.body(image, 200, { 'Content-Type': 'image/jpeg' });
     } catch (error) {
       if (error instanceof NotFoundError) {

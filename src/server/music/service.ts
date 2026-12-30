@@ -1,9 +1,22 @@
-import { NotFoundError, ValidationError } from '@/server/errors';
-import { createShareId, type PageStore } from '@/server/shared-pages';
+import {
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '@/server/errors';
+import {
+  createEditRights,
+  createShareId,
+  editable,
+  final,
+  type PageStore,
+} from '@/server/shared-pages';
 import {
   type Candidate,
   type CandidatesQuery,
+  type ChosenLink,
+  type CreatedPage,
   type LinkDescription,
+  type PageUpdate,
   type Preview,
   type PreviewLink,
   type Release,
@@ -14,7 +27,6 @@ import {
   SERVICE_NAMES,
   type ServiceLink,
   SERVICES,
-  type SharedPage,
   type ShareRequest,
 } from '@/shared/api';
 
@@ -45,6 +57,14 @@ export type FoundPreview = {
   complete: boolean;
 };
 
+/** A shared page, and whether it can still change. */
+export type FoundPage = {
+  /** The page. */
+  page: ReleasePage;
+  /** Whether nobody can change it any more. */
+  final: boolean;
+};
+
 /** What front-ends can do with music. */
 export type MusicService = {
   /** Finds releases from a title or a link. */
@@ -65,9 +85,14 @@ export type MusicService = {
   /** Describes a link. Throws a `NotFoundError` if it isn't about music. */
   getLink: (address: string) => Promise<LinkDescription>;
   /** Creates a page with an ID of its own, however often it was shared. */
-  sharePage: (request: ShareRequest) => Promise<SharedPage>;
+  createPage: (request: ShareRequest) => Promise<CreatedPage>;
+  /**
+   * Changes the links of a page. Throws a `ForbiddenError` when it is final, or
+   * when the key isn't the one of its creator.
+   */
+  updatePage: (shareId: string, update: PageUpdate) => Promise<ReleasePage>;
   /** Reads a shared page. Throws a `NotFoundError` when it doesn't exist. */
-  getSharedPage: (shareId: string) => Promise<ReleasePage>;
+  getSharedPage: (shareId: string) => Promise<FoundPage>;
 };
 
 /** What the music service needs. */
@@ -310,6 +335,35 @@ export function createMusicService({
     };
   };
 
+  const toServiceLinks = (
+    { title, artist }: Pick<Release, 'title' | 'artist'>,
+    links: ChosenLink[],
+  ) => {
+    const chosen = new Map(
+      links.map(({ service, url }) => [
+        service,
+        url === null ? null : readChosenURL(service, url),
+      ]),
+    );
+    const text = searchText({ title, artist, duration: null });
+    return SERVICES.flatMap((service): ServiceLink[] => {
+      const url = chosen.get(service);
+      if (url === undefined) {
+        return [];
+      }
+      const search = services[service].searchURL(text);
+      return [{ service, url: url ?? search, exact: url !== null }];
+    });
+  };
+
+  const readPage = async (shareId: string) => {
+    const stored = await store.read(shareId);
+    if (stored === null) {
+      throw new NotFoundError(`No page ${shareId}`);
+    }
+    return stored;
+  };
+
   const findHue = async (cover: string | null) =>
     cover === null ? null : fetchCoverHue(cover);
 
@@ -350,37 +404,31 @@ export function createMusicService({
         cover: description.cover,
       };
     },
-    sharePage: async (shared) => {
-      const chosen = new Map(
-        shared.links.map(({ service, url }) => [
-          service,
-          url === null ? null : readChosenURL(service, url),
-        ]),
-      );
-      const { details } = await findRelease(shared);
+    createPage: async (request) => {
+      const { details } = await findRelease(request);
+      const links = toServiceLinks(details, request.links);
       const hue = await findHue(details.cover).catch((error: unknown) => {
         onServiceError(error);
         return null;
       });
-      const links = SERVICES.flatMap((service): ServiceLink[] => {
-        const url = chosen.get(service);
-        if (url === undefined) {
-          return [];
-        }
-        const search = services[service].searchURL(searchText(details));
-        return [{ service, url: url ?? search, exact: url !== null }];
-      });
       const page = { ...pickRelease(details), hue, links };
       const shareId = createShareId();
-      await store.create(shareId, page);
-      return { shareId, page };
+      const { editKey, rights } = createEditRights();
+      await store.create(shareId, { page, edit: rights });
+      return { shareId, page, editKey };
+    },
+    updatePage: async (shareId, { editKey, links }) => {
+      const { page: old, edit } = await readPage(shareId);
+      if (!editable(edit, editKey)) {
+        throw new ForbiddenError(`Page ${shareId} can't be changed`);
+      }
+      const page = { ...old, links: toServiceLinks(old, links) };
+      await store.update(shareId, { page, edit });
+      return page;
     },
     getSharedPage: async (shareId) => {
-      const page = await store.read(shareId);
-      if (page === null) {
-        throw new NotFoundError(`No page ${shareId}`);
-      }
-      return page;
+      const { page, edit } = await readPage(shareId);
+      return { page, final: final(edit) };
     },
   };
 }

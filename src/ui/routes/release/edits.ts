@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 import {
+  type ChosenLink,
+  type Preview,
   type PreviewLink,
   type Release,
   releaseSchema,
@@ -20,11 +22,8 @@ export type Edit = {
 /** What someone changed about each service. */
 export type Edits = Partial<Record<Service, Edit>>;
 
-/**
- * What the preview is about, in the browser's history. It survives a refresh,
- * but means nothing to anyone else.
- */
-export type PreviewState = {
+/** What a new page is about, in the browser's history. */
+export type NewPageState = {
   /** The release. */
   release: Release;
   /** Address of the pasted link that led to it, if any. */
@@ -33,7 +32,16 @@ export type PreviewState = {
   edits: Edits;
 };
 
-export const previewStateSchema: z.ZodType<PreviewState> = z.strictObject({
+/**
+ * What makes someone the creator of a page, in the browser's history. It
+ * survives a refresh, but not closing the tab.
+ */
+export type EditorState = NewPageState & {
+  /** The key to change the page. */
+  editKey: string;
+};
+
+const newPageShape = {
   release: releaseSchema,
   source: z.string().nullable(),
   edits: z.partialRecord(
@@ -43,18 +51,26 @@ export const previewStateSchema: z.ZodType<PreviewState> = z.strictObject({
       url: z.string().nullable().optional(),
     }),
   ),
+};
+
+export const newPageStateSchema: z.ZodType<NewPageState> =
+  z.strictObject(newPageShape);
+
+export const editorStateSchema: z.ZodType<EditorState> = z.strictObject({
+  ...newPageShape,
+  editKey: z.string(),
 });
 
 /**
- * Starts the preview of a release.
+ * Starts a new page.
  *
  * @param release - The release.
  * @param source - The pasted link that led to it, if any. It is used as is.
  */
-export function startPreview(
+export function startPage(
   release: Release,
   source: ServiceLink | null,
-): PreviewState {
+): NewPageState {
   return {
     release,
     source: source?.url ?? null,
@@ -86,4 +102,35 @@ export function applyEdit(link: PreviewLink, edit: Edit = {}): EditedLink {
     enabled: edit.enabled ?? !missing,
     missing,
   };
+}
+
+/**
+ * Chooses every link for good. Services don't always find the same, so what is
+ * on the page doesn't depend on asking them again.
+ *
+ * @param preview - What was found.
+ * @param edits - What was changed since.
+ */
+export function settleEdits({ links }: Preview, edits: Edits): Edits {
+  const settled: Edits = {};
+  for (const link of links) {
+    const { service, enabled, exact, url } = applyEdit(
+      link,
+      edits[link.service],
+    );
+    settled[service] = { enabled, url: exact ? url : null };
+  }
+  return settled;
+}
+
+/**
+ * Lists the links to put on the page.
+ *
+ * @param edits - Settled edits.
+ */
+export function chooseLinks(edits: Edits): ChosenLink[] {
+  return SERVICES.flatMap((service) => {
+    const { enabled = false, url = null } = edits[service] ?? {};
+    return enabled ? [{ service, url }] : [];
+  });
 }

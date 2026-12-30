@@ -8,18 +8,20 @@ import {
   SERVICE_NAMES,
 } from '@/shared/api';
 
+import { applyEdit, type Edit, type Edits } from './edits';
 import { LinkPicker } from './link-picker';
-import { applyEdit, type Edit, type Edits } from './preview-state';
 import { ServiceRow } from './service-row';
 
 type ChoiceProps = {
   link: PreviewLink;
   edit: Edit | undefined;
+  // A page needs at least one service.
+  last: boolean;
   onEdit: (edit: Edit) => void;
   onOpen: () => void;
 };
 
-function Choice({ link, edit, onEdit, onOpen }: ChoiceProps) {
+function Choice({ link, edit, last, onEdit, onOpen }: ChoiceProps) {
   const edited = applyEdit(link, edit);
   const { service, enabled, missing } = edited;
   const name = SERVICE_NAMES[service];
@@ -31,13 +33,14 @@ function Choice({ link, edit, onEdit, onOpen }: ChoiceProps) {
           role="switch"
           checked={enabled}
           aria-checked={enabled}
+          disabled={last}
           onChange={(event) =>
             onEdit({ ...edit, enabled: event.target.checked })
           }
           aria-label={`Include ${name}`}
           className="peer sr-only"
         />
-        <span className="flex h-7 w-11 items-center rounded-full p-1.5 inset-ring-3 inset-ring-ink transition-colors peer-checked:bg-ink peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ink">
+        <span className="flex h-7 w-11 items-center rounded-full p-1.5 inset-ring-3 inset-ring-ink transition peer-checked:bg-ink peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ink peer-disabled:opacity-50">
           <span
             className={`size-4 rounded-full transition ${enabled ? 'translate-x-4 bg-page' : 'bg-ink'}`}
           />
@@ -82,6 +85,9 @@ export function ServiceChoices({
 }: ServiceChoicesProps) {
   const [open, setOpen] = useState<Service | null>(null);
   const { links } = preview;
+  const enabled = links
+    .filter((item) => applyEdit(item, edits[item.service]).enabled)
+    .map(({ service }) => service);
   const link = links.find(({ service }) => service === open);
   return (
     <>
@@ -91,6 +97,7 @@ export function ServiceChoices({
             key={item.service}
             link={item}
             edit={edits[item.service]}
+            last={enabled.length === 1 && enabled[0] === item.service}
             onEdit={(edit) => onEdit(item.service, edit)}
             onOpen={() => setOpen(item.service)}
           />

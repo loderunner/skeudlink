@@ -183,6 +183,23 @@ export type ShareRequest = {
 
 const addressSchema = z.url({ protocol: /^https?$/ }).max(QUERY_LIMIT);
 
+const chosenLinksSchema: z.ZodType<ChosenLink[], ChosenLink[]> = z
+  .array(
+    z.strictObject({
+      service: z.enum(SERVICES).describe('The service.'),
+      url: addressSchema
+        .nullable()
+        .describe('Address of the release. `null` to link to a search.'),
+    }),
+  )
+  .min(1)
+  .refine(
+    (links) =>
+      new Set(links.map(({ service }) => service)).size === links.length,
+    { message: 'Only one link per service' },
+  )
+  .describe('The services to link to.');
+
 export const shareRequestSchema: z.ZodType<ShareRequest, ShareRequest> = z
   .strictObject({
     kind: z.enum(RELEASE_KINDS).describe('Whether it is a song or an album.'),
@@ -194,39 +211,45 @@ export const shareRequestSchema: z.ZodType<ShareRequest, ShareRequest> = z
     source: addressSchema
       .nullable()
       .describe('The pasted link, if any. Required without a Deezer ID.'),
-    links: z
-      .array(
-        z.strictObject({
-          service: z.enum(SERVICES).describe('The service.'),
-          url: addressSchema
-            .nullable()
-            .describe('Address of the release. `null` to link to a search.'),
-        }),
-      )
-      .min(1)
-      .describe('The services to link to.'),
+    links: chosenLinksSchema,
   })
   .refine(({ id, source }) => id !== null || source !== null, {
     path: ['source'],
     message: 'Required without an ID',
-  })
-  .refine(
-    ({ links }) =>
-      new Set(links.map(({ service }) => service)).size === links.length,
-    { path: ['links'], message: 'Only one link per service' },
-  );
+  });
 
-/** A page that was just shared. */
-export type SharedPage = {
+/** Body of `PUT /api/v1/pages/:shareId`. */
+export type PageUpdate = {
+  /** The key that came with the page when it was created. */
+  editKey: string;
+  /** The services to link to. At most one link for each. */
+  links: ChosenLink[];
+};
+
+export const pageUpdateSchema: z.ZodType<PageUpdate, PageUpdate> =
+  z.strictObject({
+    editKey: z
+      .string()
+      .min(1)
+      .max(QUERY_LIMIT)
+      .describe('The key that came with the page when it was created.'),
+    links: chosenLinksSchema,
+  });
+
+/** A page that was just created. */
+export type CreatedPage = {
   /** ID of the page. Its address is `/:shareId`. */
   shareId: string;
   /** The page. */
   page: ReleasePage;
+  /** Lets its creator change the page, for a day. Keep it private. */
+  editKey: string;
 };
 
-export const sharedPageSchema: z.ZodType<SharedPage> = z.strictObject({
+export const createdPageSchema: z.ZodType<CreatedPage> = z.strictObject({
   shareId: z.string().describe('ID of the page. Its address is `/:shareId`.'),
   page: releasePageSchema.describe('The page.'),
+  editKey: z.string().describe('Lets its creator change the page, for a day.'),
 });
 
 /** What was found for a search or a pasted link. */

@@ -5,7 +5,7 @@ import { type ReleasePage } from '@/shared/api';
 
 import { createBlobStore } from './blob-store';
 import { createShareId, validShareId } from './share-id';
-import { serializeFile } from './store';
+import { serializeFile, type StoredPage } from './store';
 
 vi.mock('@vercel/blob', { spy: true });
 
@@ -20,6 +20,11 @@ const page: ReleasePage = {
   cover: null,
   hue: null,
   links: [{ service: 'deezer', url: 'https://deezer/1', exact: true }],
+};
+
+const stored: StoredPage = {
+  page,
+  edit: { keyHash: 'abc', until: '2027-01-01T00:00:00.000Z' },
 };
 
 const metadata = {
@@ -45,14 +50,14 @@ describe('createBlobStore', () => {
     it('reads a private blob', async () => {
       mockGet.mockResolvedValueOnce({
         statusCode: 200,
-        stream: new Blob([serializeFile(page)]).stream(),
+        stream: new Blob([serializeFile(stored)]).stream(),
         headers: new Headers(),
         blob: metadata,
       });
-      expect(await store.read('k7Rmq6')).toEqual(page);
+      expect(await store.read('k7Rmq6')).toEqual(stored);
       expect(mockGet).toHaveBeenCalledExactlyOnceWith(
         'production/k7Rmq6.json',
-        { access: 'private' },
+        { access: 'private', useCache: false },
       );
     });
 
@@ -70,10 +75,10 @@ describe('createBlobStore', () => {
   describe('create', () => {
     it('writes a private blob, without overwriting', async () => {
       mockPut.mockResolvedValueOnce(metadata);
-      await store.create('k7Rmq6', page);
+      await store.create('k7Rmq6', stored);
       expect(mockPut).toHaveBeenCalledExactlyOnceWith(
         'production/k7Rmq6.json',
-        serializeFile(page),
+        serializeFile(stored),
         expect.objectContaining({
           access: 'private',
           allowOverwrite: false,
@@ -81,6 +86,19 @@ describe('createBlobStore', () => {
         }),
       );
     });
+  });
+});
+
+describe('createBlobStore().update', () => {
+  it('overwrites the blob', async () => {
+    vi.resetAllMocks();
+    mockPut.mockResolvedValueOnce(metadata);
+    await createBlobStore('production').update('k7Rmq6', stored);
+    expect(mockPut).toHaveBeenCalledExactlyOnceWith(
+      'production/k7Rmq6.json',
+      serializeFile(stored),
+      expect.objectContaining({ access: 'private', allowOverwrite: true }),
+    );
   });
 });
 

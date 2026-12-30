@@ -1,36 +1,22 @@
 import { useLocation, useParams } from 'react-router';
 import useSWR from 'swr';
-import { z } from 'zod';
 
 import { type ReleasePage } from '@/shared/api';
 import { fetchPage } from '@/ui/api';
 
+import { editorStateSchema } from './edits';
+import { PageEditor } from './page-editor';
+import { pageKey } from './page-key';
 import { ReleaseView } from './release-view';
 import { ServiceLinks } from './service-links';
-import { share, type ShareOutcome, shareOutcomeSchema } from './share';
+import { share } from './share';
 import { ShareButton } from './share-button';
 
-/** What the preview passes to the page it becomes. */
-export type SharedState = {
-  /** How sharing ended. */
-  outcome?: ShareOutcome;
+type VisitProps = {
+  shareId: string;
 };
 
-const sharedStateSchema: z.ZodType<SharedState> = z.strictObject({
-  outcome: shareOutcomeSchema,
-});
-
-/**
- * SWR key of a shared page.
- *
- * @param shareId - ID of the page.
- */
-export const pageKey = (shareId: string) => ['page', shareId];
-
-/** A shared page, at an address of its own. */
-export function SharedPage() {
-  const { shareId = '' } = useParams();
-  const { state } = useLocation();
+function Visit({ shareId }: VisitProps) {
   const { data, error, isValidating, mutate } = useSWR<ReleasePage, unknown>(
     pageKey(shareId),
     async () => fetchPage(shareId),
@@ -45,13 +31,22 @@ export function SharedPage() {
       error={isValidating ? undefined : error}
       onRetry={() => void mutate()}
       action={
-        <ShareButton
-          onShare={async () => share(`${origin}${pathname}`)}
-          initialOutcome={sharedStateSchema.safeParse(state).data?.outcome}
-        />
+        <ShareButton onShare={async () => share(`${origin}${pathname}`)} />
       }
     >
       <ServiceLinks links={data?.links} />
     </ReleaseView>
+  );
+}
+
+/** A shared page, at an address of its own. Its creator can change it. */
+export function SharedPage() {
+  const { shareId = '' } = useParams();
+  const { state } = useLocation();
+  const creator = editorStateSchema.safeParse(state);
+  return creator.success ? (
+    <PageEditor key={shareId} shareId={shareId} {...creator.data} />
+  ) : (
+    <Visit shareId={shareId} />
   );
 }

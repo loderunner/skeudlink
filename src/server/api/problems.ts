@@ -2,7 +2,12 @@ import { type Context, type ErrorHandler, type NotFoundHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { type z } from 'zod';
 
-import { NotFoundError, UpstreamError, ValidationError } from '@/server/errors';
+import {
+  ForbiddenError,
+  NotFoundError,
+  UpstreamError,
+  ValidationError,
+} from '@/server/errors';
 import {
   type FieldError,
   type Problem,
@@ -24,7 +29,7 @@ export function problemResponse(problem: Problem): Response {
 
 /**
  * Maps an error to problem details: validation errors to 422, missing releases
- * to 404, music service failures to 502, HTTP exceptions to their status,
+ * to 404, pages that can't be changed to 403, music service failures to 502, HTTP exceptions to their status,
  * anything else to 500.
  *
  * @param error - What was thrown.
@@ -44,6 +49,14 @@ export function toProblem(error: unknown): Problem {
       type: PROBLEM_TYPES.notFound,
       title: 'Not found',
       status: 404,
+      detail: error.message,
+    };
+  }
+  if (error instanceof ForbiddenError) {
+    return {
+      type: PROBLEM_TYPES.forbidden,
+      title: 'Forbidden',
+      status: 403,
       detail: error.message,
     };
   }

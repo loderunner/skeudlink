@@ -11,15 +11,16 @@ These are settled. Don't change them without asking.
 - The design is dead simple, elegant and slightly playful. No filler: no header,
   no footer, no tagline, no explanation. Only `/` has the logotype.
 - `/` is one text field, for a title or a link. Pasting a link searches at once.
-- A link that is recognized without doubt opens its preview directly. Otherwise,
-  it shows search results.
-- Before it is shared, a page is only a preview, local to the browser.
-- **Share** creates the page. Nothing else writes anything. Each share is
-  unique: sharing the same song again makes another page. There is no lookup.
-- A shared page's links never change.
-- The preview is where the page is prepared: leave services out, choose another
-  version, paste a link. Every service starts included, except where the release
-  is missing. The shared page has none of these controls.
+- A link that is recognized without doubt creates a page directly. Otherwise, it
+  shows search results, and choosing one creates a page.
+- The page exists as soon as its links are found, so the address bar always has
+  an address to share. **Share** only shares it. Each page is unique: the same
+  song again makes another page. There is no lookup. Pages that are never shared
+  stay.
+- Until they close the tab, and for a day at most, the page's creator can change
+  it, even once it is shared: leave services out, choose another version, paste
+  a link. Changes are saved at once. Every service starts included, except where
+  the release is missing, and at least one stays. Visitors have no controls.
 - A release that Deezer doesn't have can still get a page, from its link.
 - When it isn't certain that a service has the release, the link opens a search
   there, and a magnifying glass says so. Never guess: a wrong song is worse than
@@ -83,18 +84,19 @@ it doesn't have is only known by its link, and has a `null` ID.
 - Apple Music links are on `geo.music.apple.com`, which sends visitors to their
   own country's store. Pages are cached, so the server can't choose for them.
 - Odesli (song.link) retired its public API in July 2026. Don't use it.
-- `src/server/shared-pages/` keeps the pages, one blob each, written once. A
-  blob has everything the page shows, so opening it asks no service.
-- The preview is at `/new`, and its content is in the browser's history: it
-  survives a refresh, but its address leads nobody else anywhere.
-- The share menu needs a recent tap, and the page must exist before its address
-  is shared. If creating it takes too long, the button asks for another tap.
-- `POST /pages` takes the links the preview shows. The server only checks that
-  each one opens music on its service, and writes its address again.
+- `src/server/shared-pages/` keeps the pages, one blob each. A blob has
+  everything the page shows, so opening it asks no service.
+- `/new` finds the links, creates the page, then goes to its address.
+- `POST /pages` answers with an edit key, and stores only its hash. The key is
+  in the browser's history: it survives a refresh, but not closing the tab.
+- `POST /pages` and `PUT /pages/:shareId` take the links to show. The server
+  only checks that each one opens music on its service, and writes its address
+  again.
 - YouTube allows 100 searches a day, so the preview already contains what a
   service found. The picker only searches where `candidates` is `null`.
-- Vercel's CDN caches a shared page for a month, and a preview for a day, or for
-  five minutes if a service failed. A deployment empties the cache.
+- Vercel's CDN caches a shared page for a minute while it can change, then for a
+  month. It caches a preview for a day, or for five minutes if a service failed.
+  A deployment empties the cache.
 - `src/server/page/` serves `/:shareId`: the built `index.html` with a title and
   an image, for messaging apps. The development server doesn't.
 - That image is the page's card, `/:shareId/card.jpg`. `src/server/card/` draws
@@ -104,8 +106,8 @@ it doesn't have is only known by its link, and has a `null` ID.
 - Music is international: a card draws titles in most scripts, with the fonts in
   `src/server/card/fonts.ts`. They are split in many files, and only those that
   a title needs are read. A title in a script without a font is left out.
-- `share.png` and `apple-touch-icon.png` in `src/ui/public/` are renders of
-  `icon.svg`.
+- In `src/ui/public/`, `apple-touch-icon.png` is a render of `icon.svg`, and
+  `share.png` of the logotype.
 
 ```
 src/

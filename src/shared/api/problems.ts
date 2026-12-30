@@ -7,6 +7,8 @@ export const PROBLEM_TYPE_BASE = 'urn:skeudlink:problem:';
 export const PROBLEM_TYPES = {
   /** The addressed resource or route does not exist. */
   notFound: `${PROBLEM_TYPE_BASE}not-found`,
+  /** The page can't be changed, or not with this key. */
+  forbidden: `${PROBLEM_TYPE_BASE}forbidden`,
   /** The request body or query failed validation. */
   validation: `${PROBLEM_TYPE_BASE}validation`,
   /** The request body is not valid JSON. */

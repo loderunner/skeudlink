@@ -7,7 +7,7 @@ import {
 } from '@/shared/api';
 import { Cover } from '@/ui/components/cover';
 import { Record } from '@/ui/components/record';
-import { startPreview } from '@/ui/routes/release/preview-state';
+import { startPage } from '@/ui/routes/release/edits';
 
 type ItemProps = {
   release: Release;
@@ -19,7 +19,7 @@ function Song({ release, source = null }: ItemProps) {
   return (
     <Link
       to="/new"
-      state={startPreview(release, source)}
+      state={startPage(release, source)}
       className="flex items-center gap-4 rounded-2xl p-2 transition-colors hover:bg-card"
     >
       <Cover src={cover} className="size-15 shrink-0" />
@@ -38,7 +38,7 @@ function Album({ release }: ItemProps) {
   return (
     <Link
       to="/new"
-      state={startPreview(release, null)}
+      state={startPage(release, null)}
       className="group block w-36"
     >
       <span className="relative block">

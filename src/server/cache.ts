@@ -5,10 +5,12 @@ const DAY = 24 * 60 * MINUTE;
 
 /** How long Vercel's CDN keeps a response, by what it contains. */
 export const CACHE = {
-  /** A shared page. */
+  /** A shared page that can't change any more. */
   stable: `public, max-age=0, s-maxage=${30 * DAY}, stale-while-revalidate=${30 * DAY}`,
   /** Search results, or the preview of a page. */
   day: `public, max-age=0, s-maxage=${DAY}, stale-while-revalidate=${DAY}`,
+  /** A shared page that its creator can still change. */
+  fresh: `public, max-age=0, s-maxage=${MINUTE}`,
   /** Something incomplete, because a service failed. */
   brief: `public, max-age=0, s-maxage=${5 * MINUTE}`,
 } as const;

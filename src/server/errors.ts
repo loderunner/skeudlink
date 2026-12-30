@@ -19,6 +19,11 @@ export class NotFoundError extends Error {
   override name = 'NotFoundError';
 }
 
+/** The page can't be changed, or not with this key. */
+export class ForbiddenError extends Error {
+  override name = 'ForbiddenError';
+}
+
 /** Options of `UpstreamError`. */
 export type UpstreamErrorOptions = ErrorOptions & {
   /** The HTTP status the service answered. */

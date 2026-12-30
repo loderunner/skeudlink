@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,7 +14,7 @@ import {
   previewSchema,
   releasePageSchema,
   searchResultSchema,
-  sharedPageSchema,
+  createdPageSchema,
 } from '@/shared/api';
 
 import { createApiV1 } from '.';
@@ -556,7 +556,7 @@ describe('the site', () => {
     const create = async (request?: Record<string, unknown>) => {
       const response = await share(request);
       expect(response.status).toBe(201);
-      return sharedPageSchema.parse(await response.json());
+      return createdPageSchema.parse(await response.json());
     };
 
     const open = async (shareId: string) => {
@@ -642,12 +642,78 @@ describe('the site', () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
-    it('caches a shared page for longer than a preview', async () => {
-      const { shareId } = await create({ kind: 'album', id: '2' });
-      const response = await get(`/pages/${shareId}`);
-      expect(response.headers.get('cache-control')).toContain(
-        's-maxage=2592000',
-      );
+    describe('while it can change', () => {
+      const change = async (shareId: string, editKey: string) =>
+        createAPI().request(`/api/v1/pages/${shareId}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            editKey,
+            links: [{ service: 'youtube', url: video }],
+          }),
+        });
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      const waitDay = () => vi.setSystemTime(Date.now() + 86_400_000);
+
+      const readCache = async (shareId: string) =>
+        (await get(`/pages/${shareId}`)).headers.get('cache-control');
+
+      it('takes new links from its creator, and nothing else', async () => {
+        const { shareId, page, editKey } = await create();
+        const response = await change(shareId, editKey);
+        expect(response.status).toBe(200);
+        const changed = {
+          ...page,
+          links: [{ service: 'youtube', url: video, exact: true }],
+        };
+        expect(releasePageSchema.parse(await response.json())).toEqual(changed);
+        expect(await open(shareId)).toEqual(changed);
+      });
+
+      it('refuses anyone else', async () => {
+        const { shareId, page } = await create();
+        const other = await create();
+        expect((await change(shareId, 'guess')).status).toBe(403);
+        expect((await change(shareId, other.editKey)).status).toBe(403);
+        expect((await change('k7Rmq6', 'guess')).status).toBe(404);
+        expect(await open(shareId)).toEqual(page);
+      });
+
+      it('never reveals the key', async () => {
+        const { shareId, editKey } = await create();
+        const body = await (await get(`/pages/${shareId}`)).text();
+        expect(body).not.toContain('edit');
+        const file = await readFile(join(directory, `${shareId}.json`), 'utf8');
+        expect(file).not.toContain(editKey);
+      });
+
+      it('is final after a day, then cached for longer', async () => {
+        const { shareId, page, editKey } = await create();
+        expect(await readCache(shareId)).toContain('s-maxage=60');
+        waitDay();
+        expect((await change(shareId, editKey)).status).toBe(403);
+        expect(await open(shareId)).toEqual(page);
+        expect(await readCache(shareId)).toContain('s-maxage=2592000');
+      });
+
+      it('is final if it was created before pages could change', async () => {
+        const { shareId, page, editKey } = await create();
+        await writeFile(
+          join(directory, `${shareId}.json`),
+          JSON.stringify({ version: 1, page }),
+        );
+        expect(await open(shareId)).toEqual(page);
+        expect((await change(shareId, editKey)).status).toBe(403);
+        expect(await readCache(shareId)).toContain('s-maxage=2592000');
+      });
     });
 
     it('shares nothing that does not exist', async () => {
@@ -710,7 +776,7 @@ describe('the site', () => {
         serve({ 'covers/xl': new Response(Uint8Array.of(9), { headers }) });
         const response = await openCard(shareId);
         expect(response.headers.get('content-type')).toBe('image/jpeg');
-        expect(response.headers.get('cache-control')).toContain('2592000');
+        expect(response.headers.get('cache-control')).toContain('s-maxage=60');
         expect(await response.bytes()).toEqual(Uint8Array.of(1, 2, 3));
         expect(mockPaintCard).toHaveBeenCalledExactlyOnceWith(
           page,
@@ -724,7 +790,9 @@ describe('the site', () => {
       ])('does without a cover that %s, for a while', async (_name, extra) => {
         const { shareId, page } = await create();
         serve(extra);
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 86_400_000 });
         const response = await openCard(shareId);
+        vi.useRealTimers();
         expect(response.status).toBe(200);
         expect(response.headers.get('cache-control')).toContain('s-maxage=300');
         expect(mockPaintCard).toHaveBeenCalledExactlyOnceWith(page, null);

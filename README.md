@@ -5,8 +5,8 @@ music service. Type a title or paste a link from Spotify, Apple Music, YouTube,
 Deezer, SoundCloud or Bandcamp, choose what each service opens, and share the
 page you get.
 
-**Share** creates the page, at a short address such as `skeud.link/k7Rmq6`. Each
-share gets its own address, and its links never change.
+Each page gets its own short address, such as `skeud.link/k7Rmq6`. Until you
+close the tab, and for a day at most, you can still change its links.
 
 ## Deploy to Vercel
 
