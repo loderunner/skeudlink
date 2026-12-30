@@ -24,7 +24,8 @@ These are settled. Don't change them without asking.
 - When it isn't certain that a service has the release, the link opens a search
   there, and a magnifying glass says so. Never guess: a wrong song is worse than
   a search. When the service answers that it has nothing at all, it is missing.
-- A page takes its color from its cover.
+- A page has the cover of the pasted link, and takes its color from it. YouTube
+  only has pictures of the video, so Deezer's cover is used.
 
 ---
 

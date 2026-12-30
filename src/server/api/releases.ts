@@ -9,6 +9,7 @@ import {
   candidatesQuerySchema,
   linkDescriptionSchema,
   linkQuerySchema,
+  previewQuerySchema,
   previewSchema,
   releasePageSchema,
   searchQuerySchema,
@@ -50,11 +51,23 @@ export function createPreviewRoutes(music: MusicService) {
     return c.json(body, 200);
   };
   return new Hono()
-    .get('/songs/:id{[0-9]+}', async (c) =>
-      answer(c, await music.getPreview('song', c.req.param('id'))),
+    .get(
+      '/songs/:id{[0-9]+}',
+      zValidator('query', previewQuerySchema, validationHook),
+      async (c) => {
+        const { source = null } = c.req.valid('query');
+        const id = c.req.param('id');
+        return answer(c, await music.getPreview('song', id, source));
+      },
     )
-    .get('/albums/:id{[0-9]+}', async (c) =>
-      answer(c, await music.getPreview('album', c.req.param('id'))),
+    .get(
+      '/albums/:id{[0-9]+}',
+      zValidator('query', previewQuerySchema, validationHook),
+      async (c) => {
+        const { source = null } = c.req.valid('query');
+        const id = c.req.param('id');
+        return answer(c, await music.getPreview('album', id, source));
+      },
     )
     .get(
       '/previews',

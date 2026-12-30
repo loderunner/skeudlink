@@ -22,6 +22,8 @@ export {
   RELEASE_KINDS,
   type ReleaseKind,
   type ReleasePage,
+  type PreviewQuery,
+  previewQuerySchema,
   releasePageSchema,
   releaseSchema,
   type SearchQuery,

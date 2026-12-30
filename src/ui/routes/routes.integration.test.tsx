@@ -293,7 +293,7 @@ describe('PreviewPage', () => {
     expect(mockSharePage).toHaveBeenCalledExactlyOnceWith({
       kind: 'song',
       id: '1',
-      source: null,
+      source: source.url,
       links: expect.any(Array),
     });
     expect(mockShare).toHaveBeenCalledExactlyOnceWith({ url });

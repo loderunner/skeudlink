@@ -69,6 +69,12 @@ const soundCloudSong = {
   thumbnail_url: 'https://i1/cover.jpg',
 };
 
+const soundCloudHungUp = {
+  ...soundCloudSong,
+  title: 'Hung Up <3 by Madonna',
+  author_name: 'Madonna',
+};
+
 type Answers = Record<string, unknown>;
 
 const answers: Answers = {
@@ -188,15 +194,22 @@ describe('the site', () => {
       expect(match).toMatchObject({ kind: 'song', id: '1' });
     });
 
-    it('opens a YouTube link', async () => {
+    it('keeps the cover of the pasted link', async () => {
+      serve({ 'soundcloud.com/oembed': soundCloudHungUp });
+      const { match } = await search('https://soundcloud.com/madonna/hung-up');
+      expect(match).toMatchObject({ id: '1', cover: 'https://i1/cover.jpg' });
+    });
+
+    it('opens a YouTube link, without its picture', async () => {
       serve({
         'www.youtube.com/oembed': {
           title: 'Madonna - Hung Up <3 (Official Video) [HD]',
           author_name: 'Madonna',
+          thumbnail_url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
         },
       });
       const { match } = await search('https://youtu.be/dQw4w9WgXcQ');
-      expect(match).toMatchObject({ kind: 'song', id: '1' });
+      expect(match).toMatchObject({ id: '1', cover: 'https://covers/m' });
     });
 
     it('lists results for a link in doubt, with the link itself', async () => {
@@ -425,6 +438,24 @@ describe('the site', () => {
       expect(complete.headers.get('cache-control')).toContain('s-maxage=86400');
     });
 
+    it('has the cover of the pasted link', async () => {
+      serve({ 'soundcloud.com/oembed': soundCloudHungUp });
+      const source = 'https://soundcloud.com/madonna/hung-up';
+      const query = new URLSearchParams({ source }).toString();
+      const response = await get(`/songs/1?${query}`);
+      const { id, cover } = previewSchema.parse(await response.json());
+      expect({ id, cover }).toEqual({ id: '1', cover: 'https://i1/cover.jpg' });
+    });
+
+    it('has the cover from Deezer, for a while, if the link fails', async () => {
+      const source = 'https://soundcloud.com/madonna/hung-up';
+      const query = new URLSearchParams({ source }).toString();
+      const response = await get(`/songs/1?${query}`);
+      const { cover } = previewSchema.parse(await response.json());
+      expect(cover).toBe('https://covers/xl');
+      expect(response.headers.get('cache-control')).toContain('s-maxage=300');
+    });
+
     it('answers 404 to an unknown ID', async () => {
       serve({ 'api.deezer.com/track/5': { error: { code: 800 } } });
       expect((await get('/songs/5')).status).toBe(404);
@@ -595,6 +626,13 @@ describe('the site', () => {
       });
       expect(page).toMatchObject({ id: null, title: 'Flickermood' });
       expect((await share({ id: null })).status).toBe(422);
+    });
+
+    it('shares the cover of the pasted link', async () => {
+      serve({ 'soundcloud.com/oembed': soundCloudHungUp });
+      const source = 'https://soundcloud.com/madonna/hung-up';
+      const { page } = await create({ source });
+      expect(page).toMatchObject({ id: '1', cover: 'https://i1/cover.jpg' });
     });
 
     it('opens without asking any service', async () => {

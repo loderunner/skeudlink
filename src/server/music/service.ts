@@ -49,8 +49,15 @@ export type FoundPreview = {
 export type MusicService = {
   /** Finds releases from a title or a link. */
   search: (text: string) => Promise<SearchResult>;
-  /** Previews a release's page. Throws a `NotFoundError` if it doesn't exist. */
-  getPreview: (kind: ReleaseKind, id: string) => Promise<FoundPreview>;
+  /**
+   * Previews a release's page, with the cover of the link that led to it, if
+   * any. Throws a `NotFoundError` if the release doesn't exist.
+   */
+  getPreview: (
+    kind: ReleaseKind,
+    id: string,
+    source: string | null,
+  ) => Promise<FoundPreview>;
   /** Previews a page about what a link opens, for what isn't on Deezer. */
   getLinkPreview: (address: string) => Promise<FoundPreview>;
   /** Lists what looks like a release on one service. */
@@ -75,6 +82,15 @@ export type MusicServiceDeps = {
   fetchCoverHue: (cover: string) => Promise<number | null>;
   /** Called when something is missing because a service failed. */
   onServiceError: (error: unknown) => void;
+};
+
+type ReleaseSource = Pick<ShareRequest, 'kind' | 'id' | 'source'>;
+
+type FoundRelease = {
+  details: ReleaseDetails;
+  // Where the release is from, when it isn't on Deezer.
+  link: MusicLink | null;
+  complete: boolean;
 };
 
 const nothing: SearchResult = {
@@ -135,6 +151,15 @@ const fromDescription = (
   songs: [],
 });
 
+// People expect the cover they saw where they copied the link. YouTube has none,
+// only pictures of the video.
+const withCoverOf = <T extends Release>(
+  release: T,
+  { service }: MusicLink,
+  { cover }: Description,
+): T =>
+  service === 'youtube' || cover === null ? release : { ...release, cover };
+
 // People may choose any version of a song, but anyone can call the API: a link
 // must at least open music on the service it is for.
 const readChosenURL = (service: Service, address: string) => {
@@ -182,7 +207,8 @@ export function createMusicService({
       const candidates = await catalog.search(kind, searchText(clue));
       const match = findMatch(candidates, clue);
       if (match !== undefined) {
-        return { ...nothing, match: pickRelease(match), source };
+        const release = withCoverOf(match, link, description);
+        return { ...nothing, match: pickRelease(release), source };
       }
     }
     const pasted = pickRelease(fromDescription(link, description));
@@ -204,11 +230,41 @@ export function createMusicService({
     };
   };
 
-  const createPreview = async (
-    details: ReleaseDetails,
-    source: MusicLink | null,
-  ): Promise<FoundPreview> => {
-    let complete = true;
+  const findRelease = async ({
+    kind,
+    id,
+    source,
+  }: ReleaseSource): Promise<FoundRelease> => {
+    if (id === null) {
+      const { link, description } = await readLink(source ?? '');
+      const details = fromDescription(link, description);
+      return { details, link, complete: true };
+    }
+    if (source === null) {
+      const details = await catalog.get(kind, id);
+      return { details, link: null, complete: true };
+    }
+    const [details, read] = await Promise.all([
+      catalog.get(kind, id),
+      // Deezer's cover will do.
+      readLink(source).catch((error: unknown) => {
+        onServiceError(error);
+        return null;
+      }),
+    ]);
+    return {
+      details:
+        read === null
+          ? details
+          : withCoverOf(details, read.link, read.description),
+      link: null,
+      complete: read !== null,
+    };
+  };
+
+  const createPreview = async (found: FoundRelease): Promise<FoundPreview> => {
+    const { details, link: source } = found;
+    let { complete } = found;
     const orUndefined = async <T>(promise: Promise<T>) => {
       try {
         return await promise;
@@ -257,14 +313,6 @@ export function createMusicService({
   const findHue = async (cover: string | null) =>
     cover === null ? null : fetchCoverHue(cover);
 
-  const getDetails = async ({ kind, id, source }: ShareRequest) => {
-    if (id !== null) {
-      return catalog.get(kind, id);
-    }
-    const { link, description } = await readLink(source ?? '');
-    return fromDescription(link, description);
-  };
-
   return {
     search: async (text) => {
       const url = findURL(text);
@@ -281,11 +329,12 @@ export function createMusicService({
         throw error;
       }
     },
-    getPreview: async (kind, id) =>
-      createPreview(await catalog.get(kind, id), null),
+    getPreview: async (kind, id, source) =>
+      createPreview(await findRelease({ kind, id, source })),
     getLinkPreview: async (address) => {
       const { link, description } = await readLink(address);
-      return createPreview(fromDescription(link, description), link);
+      const details = fromDescription(link, description);
+      return createPreview({ details, link, complete: true });
     },
     getCandidates: async ({ service, ...release }) =>
       services[service].search(release),
@@ -308,7 +357,7 @@ export function createMusicService({
           url === null ? null : readChosenURL(service, url),
         ]),
       );
-      const details = await getDetails(shared);
+      const { details } = await findRelease(shared);
       const hue = await findHue(details.cover).catch((error: unknown) => {
         onServiceError(error);
         return null;

@@ -27,7 +27,7 @@ export type Edits = Partial<Record<Service, Edit>>;
 export type PreviewState = {
   /** The release. */
   release: Release;
-  /** Address of the link that describes a release that isn't on Deezer. */
+  /** Address of the pasted link that led to it, if any. */
   source: string | null;
   /** What was changed since. */
   edits: Edits;
@@ -57,7 +57,7 @@ export function startPreview(
 ): PreviewState {
   return {
     release,
-    source: release.id === null ? (source?.url ?? null) : null,
+    source: source?.url ?? null,
     edits: source === null ? {} : { [source.service]: { url: source.url } },
   };
 }

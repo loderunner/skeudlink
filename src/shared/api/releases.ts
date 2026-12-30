@@ -172,7 +172,10 @@ export type ShareRequest = {
   kind: ReleaseKind;
   /** Deezer ID of the release. `null` if it isn't on Deezer. */
   id: string | null;
-  /** Address of the link that describes a release without a Deezer ID. */
+  /**
+   * Address of the pasted link, if any. The page takes its cover, and everything
+   * else for a release without a Deezer ID.
+   */
   source: string | null;
   /** The services to link to. At most one link for each. */
   links: ChosenLink[];
@@ -190,7 +193,7 @@ export const shareRequestSchema: z.ZodType<ShareRequest, ShareRequest> = z
       .describe('Deezer ID of the release, if it is on Deezer.'),
     source: addressSchema
       .nullable()
-      .describe('Link that describes a release without a Deezer ID.'),
+      .describe('The pasted link, if any. Required without a Deezer ID.'),
     links: z
       .array(
         z.strictObject({
@@ -291,6 +294,19 @@ export const candidatesQuerySchema: z.ZodType<
   title: z.string().min(1).max(QUERY_LIMIT).describe('Title of the release.'),
   artist: z.string().max(QUERY_LIMIT).describe('Main artist.'),
 });
+
+/** Query string of `GET /api/v1/songs/:id` and `GET /api/v1/albums/:id`. */
+export type PreviewQuery = {
+  /** Address of the pasted link that led there, if any, for its cover. */
+  source?: string;
+};
+
+export const previewQuerySchema: z.ZodType<PreviewQuery, PreviewQuery> =
+  z.strictObject({
+    source: addressSchema
+      .optional()
+      .describe('The pasted link that led there, if any, for its cover.'),
+  });
 
 /** Query string of `GET /api/v1/previews` and `GET /api/v1/links`. */
 export type LinkQuery = {

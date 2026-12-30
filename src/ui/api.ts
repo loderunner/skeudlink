@@ -60,7 +60,7 @@ export type PreviewSource = {
   kind: ReleaseKind;
   /** ID of the release. `null` if it isn't on Deezer. */
   id: string | null;
-  /** Address of the link that describes a release without an ID. */
+  /** Address of the pasted link, if any. Required without an ID. */
   source: string | null;
 };
 
@@ -80,7 +80,10 @@ export async function fetchPreview({
     return previewSchema.parse(await read(response));
   }
   const routes = kind === 'song' ? client.songs : client.albums;
-  const response = await routes[':id{[0-9]+}'].$get({ param: { id } });
+  const response = await routes[':id{[0-9]+}'].$get({
+    param: { id },
+    query: source === null ? {} : { source },
+  });
   return previewSchema.parse(await read(response));
 }
 
